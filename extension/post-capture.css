@@ -2,7 +2,6 @@
   all: initial;
   position: fixed;
   inset: 0;
-  z-index: 2147483646;
   pointer-events: none;
 }
 
