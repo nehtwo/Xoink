@@ -16,24 +16,8 @@ function globalPalette() {
   return colors;
 }
 
-function paletteWithGrays() {
-  const colors = new Uint8Array(768);
-  for (let index = 0; index < 216; index++) {
-    const offset = (index + 1) * 3;
-    colors[offset] = Math.floor(index / 36) * 51;
-    colors[offset + 1] = Math.floor(index / 6) % 6 * 51;
-    colors[offset + 2] = index % 6 * 51;
-  }
-  for (let index = 0; index < 39; index++) {
-    const offset = (217 + index) * 3;
-    colors.fill(Math.round(index * 255 / 38), offset, offset + 3);
-  }
-  return colors;
-}
-
-function colorWithGrays(r, g, b) {
-  if (Math.max(r, g, b) - Math.min(r, g, b) <= 16) return 217 + Math.round((r + g + b) * 38 / 765);
-  return 1 + Math.round(r / 51) * 36 + Math.round(g / 51) * 6 + Math.round(b / 51);
+function colorBin(r, g, b) {
+  return ((r & 248) << 7) | ((g & 248) << 2) | (b >> 3);
 }
 
 function colorBox(colors, histogram) {
@@ -54,21 +38,43 @@ function colorBox(colors, histogram) {
   return { colors, pixels, shift: shifts[ranges.indexOf(range)], score: range * Math.sqrt(pixels) };
 }
 
-function adaptivePalette(rgba, indices, colorLimit) {
+function nearestColor(bin, palette, start, end) {
+  const red = (bin >> 10) * 8 + 4;
+  const green = ((bin >> 5) & 31) * 8 + 4;
+  const blue = (bin & 31) * 8 + 4;
+  let nearest = start;
+  let best = Infinity;
+  for (let index = start; index < end; index++) {
+    const offset = index * 3;
+    const distance = (red - palette[offset]) ** 2 + 2 * (green - palette[offset + 1]) ** 2 + (blue - palette[offset + 2]) ** 2;
+    if (distance < best) {
+      best = distance;
+      nearest = index;
+    }
+  }
+  return nearest;
+}
+
+function adaptivePalette(rgba, indices, width, { background, transparent, colorLimit, dither }) {
+  const palette = new Uint8Array(768);
+  const firstOpaque = transparent ? 1 : 0;
+  const firstAdaptive = firstOpaque + Number(background !== undefined);
+  if (background !== undefined) palette.set([background >> 16, (background >> 8) & 255, background & 255], firstOpaque * 3);
   // Count the frame's colors in 5-bit bins and keep their original channel sums.
   const histogram = new Uint32Array(32768 * 4);
   const colors = [];
   for (let offset = 0; offset < rgba.length; offset += 4) {
     const r = rgba[offset], g = rgba[offset + 1], b = rgba[offset + 2];
-    const color = ((r & 248) << 7) | ((g & 248) << 2) | (b >> 3);
+    if ((transparent && rgba[offset + 3] < 128) || ((r << 16) | (g << 8) | b) === background) continue;
+    const color = colorBin(r, g, b);
     const bin = 4 * color;
     if (histogram[bin]++ === 0) colors.push(color);
     histogram[bin + 1] += r;
     histogram[bin + 2] += g;
     histogram[bin + 3] += b;
   }
-  const boxes = [colorBox(colors, histogram)];
-  while (boxes.length < colorLimit) {
+  const boxes = colors.length ? [colorBox(colors, histogram)] : [];
+  while (boxes.length && boxes.length + firstAdaptive < colorLimit) {
     let next = 0;
     for (let i = 1; i < boxes.length; i++) {
       if (boxes[i].score > boxes[next].score) next = i;
@@ -82,9 +88,9 @@ function adaptivePalette(rgba, indices, colorLimit) {
     boxes[next] = colorBox(colors.slice(0, middle), histogram);
     boxes.push(colorBox(colors.slice(middle), histogram));
   }
-  const palette = new Uint8Array(768);
-  const lookup = new Uint8Array(32768);
-  for (const [index, { colors, pixels }] of boxes.entries()) {
+  const lookup = new Int16Array(32768).fill(-1);
+  for (const [box, { colors, pixels }] of boxes.entries()) {
+    const index = box + firstAdaptive;
     let red = 0, green = 0, blue = 0;
     for (const color of colors) {
       lookup[color] = index;
@@ -95,9 +101,42 @@ function adaptivePalette(rgba, indices, colorLimit) {
     }
     palette.set([Math.round(red / pixels), Math.round(green / pixels), Math.round(blue / pixels)], index * 3);
   }
+  // Spread bounded quantization error to neighboring pixels. Keep exact backgrounds and holes untouched.
+  const errors = dither ? new Float32Array((width + 2) * 3) : null;
+  let carryR = 0, carryG = 0, carryB = 0;
   for (let i = 0, offset = 0; i < indices.length; i++, offset += 4) {
-    const color = ((rgba[offset] & 248) << 7) | ((rgba[offset + 1] & 248) << 2) | (rgba[offset + 2] >> 3);
-    indices[i] = lookup[color];
+    const r = rgba[offset], g = rgba[offset + 1], b = rgba[offset + 2];
+    const column = i % width;
+    const errorOffset = (column + 1) * 3;
+    if (!column) carryR = carryG = carryB = 0;
+    if (transparent && rgba[offset + 3] < 128) {
+      indices[i] = 0;
+    } else if (((r << 16) | (g << 8) | b) === background) {
+      indices[i] = firstOpaque;
+    } else if (errors) {
+      const red = Math.max(0, Math.min(255, r + errors[errorOffset] + carryR));
+      const green = Math.max(0, Math.min(255, g + errors[errorOffset + 1] + carryG));
+      const blue = Math.max(0, Math.min(255, b + errors[errorOffset + 2] + carryB));
+      const bin = colorBin(red, green, blue);
+      if (lookup[bin] < 0) lookup[bin] = nearestColor(bin, palette, firstAdaptive, firstAdaptive + boxes.length);
+      const index = lookup[bin];
+      indices[i] = index;
+      const paletteOffset = index * 3;
+      const er = Math.max(-16, Math.min(16, red - palette[paletteOffset]));
+      const eg = Math.max(-16, Math.min(16, green - palette[paletteOffset + 1]));
+      const eb = Math.max(-16, Math.min(16, blue - palette[paletteOffset + 2]));
+      // Diffuse half the error to the next pixel and half to the next row.
+      carryR = errors[errorOffset] = er / 2;
+      carryG = errors[errorOffset + 1] = eg / 2;
+      carryB = errors[errorOffset + 2] = eb / 2;
+      continue;
+    } else {
+      indices[i] = lookup[colorBin(r, g, b)];
+    }
+    if (errors) {
+      carryR = carryG = carryB = 0;
+      errors.fill(0, errorOffset, errorOffset + 3);
+    }
   }
   return palette;
 }
@@ -161,7 +200,7 @@ function compress(pixels) {
 }
 
 export class GifEncoder {
-  constructor(width, height, { transparent = false, preserveGrays = false, background, adaptive = false, colorLimit = 256 } = {}) {
+  constructor(width, height, { transparent = false, background, adaptive = false, colorLimit = 256, dither = false } = {}) {
     if (![width, height].every(value => Number.isInteger(value) && value >= 1 && value <= 1600) || width * height > 1200000) {
       throw new RangeError("GIF dimensions exceed the supported canvas size.");
     }
@@ -169,21 +208,14 @@ export class GifEncoder {
     this.height = height;
     this.indices = new Uint8Array(width * height);
     this.transparent = transparent;
-    this.preserveGrays = preserveGrays;
-    this.adaptive = adaptive && !transparent && !preserveGrays;
-    this.colorLimit = colorLimit;
-    const palette = preserveGrays ? paletteWithGrays() : globalPalette();
-    if (transparent && !preserveGrays) palette[5] = 0; // Index 0 is transparent and index 1 provides opaque black.
-    if (preserveGrays && /^#[0-9a-f]{6}$/i.test(background)) {
-      const rgb = Number.parseInt(background.slice(1), 16);
-      const channels = [rgb >> 16, (rgb >> 8) & 255, rgb & 255];
-      const offset = colorWithGrays(...channels) * 3;
-      if (channels.some((channel, index) => palette[offset + index] !== channel)) {
-        // Index 217 also encodes black, leaving index 1 available for the exact card color.
-        palette.set(channels, 3);
-        this.background = rgb;
-      }
-    }
+    this.quantization = adaptive ? {
+      background: /^#[0-9a-f]{6}$/i.test(background) ? Number.parseInt(background.slice(1), 16) : undefined,
+      transparent,
+      colorLimit: Math.min(256, Math.max(3, colorLimit)),
+      dither,
+    } : null;
+    const palette = globalPalette();
+    if (transparent && !adaptive) palette[5] = 0; // Index 0 is transparent and index 1 provides opaque black.
     this.chunks = [
       text.encode("GIF89a"),
       Uint8Array.of(...word(width), ...word(height), 0xf7, 0, 0),
@@ -200,15 +232,10 @@ export class GifEncoder {
       throw new RangeError("Invalid frame data or delay.");
     }
     const indices = this.indices.subarray(0, width * height);
-    const palette = this.adaptive ? adaptivePalette(rgba, indices, this.colorLimit) : null;
+    const palette = this.quantization ? adaptivePalette(rgba, indices, width, this.quantization) : null;
     if (!palette) {
       for (let i = 0, j = 0; i < indices.length; i++, j += 4) {
-        let color = this.preserveGrays ? colorWithGrays(rgba[j], rgba[j + 1], rgba[j + 2])
-          : (rgba[j] & 224) | ((rgba[j + 1] & 224) >> 3) | (rgba[j + 2] >> 6);
-        if (this.background !== undefined) {
-          if (((rgba[j] << 16) | (rgba[j + 1] << 8) | rgba[j + 2]) === this.background) color = 1;
-          else if (color === 1) color = 217;
-        }
+        const color = (rgba[j] & 224) | ((rgba[j + 1] & 224) >> 3) | (rgba[j + 2] >> 6);
         indices[i] = this.transparent ? (rgba[j + 3] < 128 ? 0 : color || 1) : color;
       }
     }

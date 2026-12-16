@@ -123,7 +123,7 @@ function planPost(ctx, post, width, quoted = false) {
     height: quoteY + (quote ? quote.height + 28 : 0), headerHeight };
 }
 
-function drawPost(ctx, layout, x, y, colors, regions) {
+function drawPost(ctx, layout, x, y, colors, regions, scale) {
   const { post, width, quoted } = layout;
   const avatarSize = quoted ? 32 : 44;
   ctx.save();
@@ -166,10 +166,20 @@ function drawPost(ctx, layout, x, y, colors, regions) {
   for (const tile of layout.tiles) {
     const tileX = x + tile.x;
     const tileY = y + layout.galleryY + tile.y;
-    ctx.drawImage(tile.bitmap, tileX, tileY, tile.width, tile.height);
     if (tile.video) {
-      regions.push({ video: tile.video, x: tileX, y: tileY, width: tile.width, height: tile.height });
-    } else if (tile.kind !== "photo") {
+      const x = Math.round(tileX * scale);
+      const y = Math.round(tileY * scale);
+      const width = Math.max(1, Math.round((tileX + tile.width) * scale) - x);
+      const height = Math.max(1, Math.round((tileY + tile.height) * scale) - y);
+      regions.push({ video: tile.video, x, y, width, height });
+      ctx.save();
+      ctx.resetTransform();
+      ctx.drawImage(tile.video, x, y, width, height);
+      ctx.restore();
+      continue;
+    }
+    ctx.drawImage(tile.bitmap, tileX, tileY, tile.width, tile.height);
+    if (tile.kind !== "photo") {
       const label = tile.kind === "gif" ? "GIF PREVIEW" : "VIDEO PREVIEW";
       ctx.font = `700 11px ${BODY_FONT}`;
       const badgeWidth = Math.ceil(ctx.measureText(label).width) + 12;
@@ -187,7 +197,7 @@ function drawPost(ctx, layout, x, y, colors, regions) {
     ctx.fillRect(x, quoteTop, width, layout.quote.height + 28);
     ctx.fillStyle = colors.page;
     ctx.fillRect(x + 1, quoteTop + 1, width - 2, layout.quote.height + 26);
-    drawPost(ctx, layout.quote, x + 14, quoteTop + 14, colors, regions);
+    drawPost(ctx, layout.quote, x + 14, quoteTop + 14, colors, regions, scale);
   }
 }
 
@@ -280,12 +290,12 @@ export async function createPostCanvas(post, options, clips = new Map(), gifOutp
     const insetX = edgeX + 26;
     const insetY = edgeY + 26;
     const regions = [];
-    drawPost(out, layout, insetX, insetY, colors, regions);
+    drawPost(out, layout, insetX, insetY, colors, regions, scale);
     const footerY = insetY + layout.height + 13;
     metrics.forEach((line, index) => textLine(out, line, insetX, footerY + 17 + index * 20, colors.muted, 13));
     if (besideMedia) drawMark(out, insetX + CONTENT, insetY + layout.galleryY + layout.tiles[0].height - wordmark.length, colors);
     if (footerMark) drawMark(out, insetX + CONTENT, footerY, colors);
-    return { canvas, out, scale, regions, background: colors.page };
+    return { canvas, out, regions, background: colors.page };
   } finally {
     for (const bitmap of bitmaps) bitmap.close();
   }
