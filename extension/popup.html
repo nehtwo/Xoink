@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Xoink</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="theme.js" type="module"></script>
+  <script src="popup.js" type="module"></script>
+  <script src="settings.js" type="module"></script>
+</head>
+<body class="popup">
+  <header class="header">
+    <div class="title-bar">
+      <span>X MEDIA</span>
+    </div>
+    <h1 class="masthead"><span class="visually-hidden">Xoink</span>
+      <canvas class="illumination" width="144" height="28" aria-hidden="true"></canvas>
+      <canvas class="wordmark" aria-hidden="true"></canvas>
+    </h1>
+  </header>
+  <div class="panel-tabs" role="tablist" aria-label="Xoink">
+    <button class="secondary" type="button" id="downloads-tab" role="tab" aria-selected="true" aria-controls="downloads-panel">Downloads</button>
+    <button class="secondary" type="button" id="settings-tab" role="tab" aria-selected="false" aria-controls="settings-panel" tabindex="-1">Settings</button>
+  </div>
+  <main id="downloads-panel" role="tabpanel" aria-labelledby="downloads-tab">
+    <form id="lookup">
+      <fieldset>
+        <legend><label for="post-url">Post link</label></legend>
+        <div class="input-row">
+          <input type="text" id="post-url" inputmode="url" autocomplete="off"
+            autocapitalize="off" spellcheck="false" maxlength="4096" placeholder="https://x.com/…/status/…" required>
+          <button class="primary" type="submit">Find media</button>
+        </div>
+      </fieldset>
+    </form>
+    <fieldset class="post-export">
+      <legend>Whole post</legend>
+      <div class="post-export-actions">
+        <button class="primary" id="save-post" type="button">Save post</button>
+        <button class="secondary" id="copy-post" type="button">Copy post</button>
+      </div>
+      <p class="status" id="post-export-status" role="status">PNG for still posts. Animated GIF for video posts.</p>
+    </fieldset>
+    <section id="nearby" class="nearby" hidden aria-label="Posts on this page">
+      <h2>Posts on this page</h2>
+      <div id="post-list"></div>
+    </section>
+    <p class="status" id="status" role="status" aria-live="polite">Open a post on X or paste its link.</p>
+    <ul id="results" class="results" aria-label="Downloadable media"></ul>
+  </main>
+  <section id="settings-panel" role="tabpanel" aria-labelledby="settings-tab" hidden>
+    <div class="theme-setting">
+      <label for="theme">Theme</label>
+      <select id="theme"></select>
+    </div>
+    <fieldset class="copy-settings">
+      <legend>Copy post image</legend>
+      <label for="post-border">
+        <input type="checkbox" id="post-border" name="postBorder" checked disabled>
+        <span class="checkbox-mark" aria-hidden="true"></span>
+        <span>Dithered border</span>
+      </label>
+      <div class="range-setting dither-setting">
+        <label for="post-dither-amount">PNG dithering</label>
+        <output id="post-dither-value" for="post-dither-amount" aria-hidden="true">50%</output>
+        <input type="range" id="post-dither-amount" name="postDitherAmount" min="0" max="100" step="5" value="50" disabled>
+      </div>
+      <label for="post-watermark">
+        <input type="checkbox" id="post-watermark" name="postWatermark" checked disabled>
+        <span class="checkbox-mark" aria-hidden="true"></span>
+        <span>Xoink watermark</span>
+      </label>
+    </fieldset>
+    <fieldset class="gif-settings">
+      <legend>GIF export</legend>
+      <div class="range-setting">
+        <label for="gif-quality">GIF quality</label>
+        <output id="gif-quality-value" for="gif-quality" aria-hidden="true">50%</output>
+        <input type="range" id="gif-quality" name="gifQuality" min="0" max="100" step="5" value="50" disabled aria-describedby="gif-quality-range">
+        <div class="range-endpoints" id="gif-quality-range"><span>Smaller file</span><span>Highest quality</span></div>
+      </div>
+    </fieldset>
+    <p class="status" id="settings-status" role="status"></p>
+  </section>
+  <footer>
+    <div class="scroll-controls">
+      <canvas class="roller" width="9" height="9" aria-hidden="true"></canvas>
+      <button id="downloads" class="secondary" type="button">Downloads</button>
+      <canvas class="roller roller-end" width="9" height="9" aria-hidden="true"></canvas>
+    </div>
+  </footer>
+</body>
+</html>

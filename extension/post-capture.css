@@ -1,0 +1,96 @@
+#xoink-post-layer {
+  all: initial;
+  position: fixed;
+  inset: 0;
+  z-index: 2147483646;
+  pointer-events: none;
+}
+
+#xoink-post-layer > .xoink-post-floater {
+  all: initial;
+  box-sizing: border-box;
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 28px;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+#xoink-post-layer > .xoink-post-floater > canvas {
+  all: initial;
+  display: block;
+  width: 62px;
+  height: auto;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+#xoink-post-layer > .xoink-post-floater[hidden] { display: none; }
+#xoink-post-layer > .xoink-post-floater:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: auto 3px 0;
+  height: 1px;
+  background: #aaa;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  #xoink-post-layer > .xoink-post-floater:hover > canvas {
+    animation: xoink-wordmark-pulse 1.15s ease-in-out infinite;
+  }
+}
+
+@keyframes xoink-wordmark-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.065); opacity: 0.78; }
+}
+
+#xoink-post-menu:popover-open {
+  all: initial;
+  display: block;
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 4px;
+  width: min(232px, calc(100vw - 8px));
+  max-height: calc(100vh - 8px);
+  overflow: auto;
+  border: 2px solid #fff;
+  background: #000;
+  color: #fff;
+}
+
+#xoink-post-menu > button {
+  all: initial;
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-height: 31px;
+  padding: 4px 8px;
+  color: #fff;
+  background: #000;
+  font: 700 12px/1.4 ui-monospace, monospace;
+  cursor: pointer;
+}
+
+#xoink-post-menu > button:disabled { color: #aaa; cursor: default; }
+#xoink-post-menu > button:is(:hover, :focus-visible):enabled { color: #000; background: #fff; }
+#xoink-post-menu > button:focus-visible { outline: 2px solid #aaa; outline-offset: -2px; }
+
+#xoink-post-status {
+  position: fixed;
+  z-index: 2147483647;
+  inset: auto 16px 16px auto;
+  max-width: min(360px, calc(100vw - 32px));
+  padding: 10px 14px;
+  border: 2px solid #fff;
+  background: #000;
+  color: #fff;
+  font: 12px/1.4 ui-monospace, monospace;
+  pointer-events: none;
+}

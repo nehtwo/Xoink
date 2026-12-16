@@ -1,0 +1,248 @@
+import { filename, mediaUrl, readBytes, startDownload } from "./media.js";
+import { GifEncoder } from "./gif.js";
+import { renderPostGif } from "./post-animation.js";
+import { getCopyOptions, gifExportQuality } from "./copy-options.js";
+
+const status = document.querySelector("#status");
+const progress = document.querySelector("#progress");
+const keepOpen = document.querySelector("#keep-open");
+const cancel = document.querySelector("#cancel");
+const retry = document.querySelector("#retry");
+const downloads = document.querySelector("#downloads");
+const params = new URLSearchParams(location.hash.slice(1));
+history.replaceState(null, "", location.pathname);
+const source = mediaUrl(params.get("source"));
+const postKey = params.get("postJob") ?? "";
+const audioKey = params.get("audioJob") ?? "";
+
+async function takeJob(key) {
+  if (!/^xoink-(?:post|audio)-export-[a-f0-9-]{36}$/.test(key)) return null;
+  try {
+    const job = (await chrome.storage.session.get(key))[key];
+    await chrome.storage.session.remove(key);
+    return job;
+  } catch {
+    return null;
+  }
+}
+const postJob = postKey ? await takeJob(postKey) : null;
+const audioJob = audioKey ? await takeJob(audioKey) : null;
+const audioFinished = new Set();
+const audioSilent = new Set();
+if (audioJob) {
+  document.title = "Save MP3 · Xoink";
+  document.querySelector("#export-title").textContent = "MP3 EXPORT";
+  document.querySelector("#export-legend").textContent = "Save as MP3";
+  document.querySelector(".masthead .visually-hidden").textContent = "Xoink MP3 export";
+  progress.setAttribute("aria-label", "MP3 conversion progress");
+}
+let outputName;
+try {
+  const postId = params.get("id");
+  const index = Number(params.get("index"));
+  outputName = postId === "" ? "x-gif.gif" : filename(postId, index, "gif", "gif");
+} catch {
+  // A direct visit to this page has no export job.
+}
+if (postJob) outputName = /^[1-9][0-9]{0,19}$/.test(postJob.id) ? `x-post-${postJob.id}.gif` : "x-post.gif";
+let task;
+
+function waitForVideo(video, event, signal, start) {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    const listeners = new AbortController();
+    const options = { signal: listeners.signal, once: true };
+    const finish = error => {
+      listeners.abort();
+      if (error) reject(error);
+      else resolve();
+    };
+    video.addEventListener(event, () => finish(), options);
+    video.addEventListener("error", () => finish(new Error("Chrome couldn’t decode this animation.")), options);
+    signal.addEventListener("abort", () => finish(signal.reason), options);
+    try {
+      start();
+    } catch (error) {
+      finish(error);
+    }
+  });
+}
+
+async function convertVideo(blob, signal, quality) {
+  const video = document.createElement("video");
+  video.preload = "auto";
+  video.muted = true;
+  const inputUrl = URL.createObjectURL(blob);
+  try {
+    await waitForVideo(video, "loadeddata", signal, () => { video.src = inputUrl; });
+    if (!Number.isFinite(video.duration) || video.duration <= 0 || !video.videoWidth || !video.videoHeight) {
+      throw new Error("Chrome couldn’t read the animation’s duration or dimensions.");
+    }
+    if (video.duration > 20.01) throw new Error("GIF export supports animations up to 20 seconds. You can still save the MP4.");
+    if (video.videoWidth * video.videoHeight > 4096 * 2160) throw new Error("This animation is too large for GIF export. You can still save the MP4.");
+    const duration = Math.max(2, Math.round(video.duration * 100));
+    const frames = Math.ceil(duration / quality.frameDelay);
+    const scale = Math.min(1, quality.edge / Math.max(video.videoWidth, video.videoHeight),
+      Math.sqrt(quality.pixelBudget / (video.videoWidth * video.videoHeight * frames)));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+    canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+    const context = canvas.getContext("2d", { alpha: false, willReadFrequently: true });
+    if (!context) throw new Error("Chrome couldn’t prepare the GIF canvas.");
+    const encoder = new GifEncoder(canvas.width, canvas.height, { adaptive: true, colorLimit: quality.colors });
+    progress.max = duration;
+    progress.value = 0;
+    status.textContent = "Converting animation…";
+    for (let elapsed = 0; elapsed < duration; elapsed += quality.frameDelay) {
+      signal.throwIfAborted();
+      if (elapsed > 0) {
+        await waitForVideo(video, "seeked", signal, () => { video.currentTime = elapsed / 100; });
+      }
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const delay = Math.max(2, Math.min(quality.frameDelay, duration - elapsed));
+      encoder.addFrame(context.getImageData(0, 0, canvas.width, canvas.height).data, delay);
+      progress.value = elapsed + delay;
+    }
+    return encoder.finish();
+  } finally {
+    video.removeAttribute("src");
+    video.load();
+    URL.revokeObjectURL(inputUrl);
+  }
+}
+
+function waitForDownload(id) {
+  return new Promise((resolve, reject) => {
+    const deadline = setTimeout(() => finish("interrupted"), 120000);
+    function finish(state) {
+      clearTimeout(deadline);
+      chrome.downloads.onChanged.removeListener(onChange);
+      if (state === "complete") resolve();
+      else reject(new Error("Chrome didn’t finish saving the file. Check Chrome downloads or try again."));
+    }
+    function onChange(delta) {
+      if (delta.id !== id) return;
+      const state = delta.state?.current;
+      if (state === "complete" || state === "interrupted") finish(state);
+    }
+    chrome.downloads.onChanged.addListener(onChange);
+    chrome.downloads.search({ id }).then(([item]) => {
+      if (!item || item.state !== "in_progress") finish(item?.state);
+    }).catch(() => finish("interrupted"));
+  });
+}
+
+async function mediaGif(signal) {
+  const { gifQuality } = await getCopyOptions();
+  const response = await fetch(source.href, {
+    credentials: "omit",
+    redirect: "error",
+    referrerPolicy: "no-referrer",
+    signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
+  });
+  if (!response.ok || !/^(?:video\/mp4|application\/octet-stream)(?:;|$)/i.test(response.headers.get("content-type") ?? "")) {
+    throw new Error("X didn’t return a playable MP4. Find the animation again and retry.");
+  }
+  const parts = await readBytes(response, 24 * 1024 * 1024, "This animation exceeds the 24 MiB GIF export limit. You can still save the MP4.");
+  const gif = await convertVideo(new Blob(parts, { type: "video/mp4" }), signal, gifExportQuality(gifQuality));
+  return { gif, shortPreview: false };
+}
+
+async function saveBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  cancel.disabled = true;
+  try {
+    const id = await startDownload(url, name);
+    await waitForDownload(id);
+  } finally {
+    URL.revokeObjectURL(url);
+    cancel.disabled = false;
+  }
+}
+
+async function exportAudio(signal) {
+  const { extractMp3 } = await import("./audio-export.js");
+  for (const [index, url] of audioJob.urls.entries()) {
+    if (audioFinished.has(index) || audioSilent.has(index)) continue;
+    status.textContent = "Reading audio from X…";
+    progress.removeAttribute("value");
+    const mp3 = await extractMp3(url, signal, (current, total) => {
+      status.textContent = "Encoding MP3…";
+      progress.max = total;
+      progress.value = current;
+    });
+    if (!mp3) {
+      audioSilent.add(index);
+      continue;
+    }
+    status.textContent = "Saving MP3…";
+    const suffix = audioJob.urls.length > 1 ? `-audio-${index + 1}` : "";
+    await saveBlob(mp3, `${audioJob.name}${suffix}.mp3`);
+    audioFinished.add(index);
+  }
+  if (!audioFinished.size) throw new Error("X didn’t provide a decodable, audible audio track for this post.");
+  status.textContent = audioSilent.size ? "MP3 downloaded. Clips without audible audio were skipped."
+    : audioFinished.size === 1 ? "MP3 downloaded." : `${audioFinished.size} MP3 files downloaded.`;
+}
+
+async function run() {
+  task = new AbortController();
+  const signal = AbortSignal.any([task.signal, AbortSignal.timeout(120000)]);
+  retry.hidden = true;
+  cancel.hidden = false;
+  cancel.disabled = false;
+  progress.hidden = false;
+  keepOpen.hidden = false;
+  progress.removeAttribute("value");
+  status.classList.remove("error");
+  status.textContent = "Loading animation from X…";
+  try {
+    if (audioJob) {
+      await exportAudio(signal);
+      downloads.hidden = false;
+      return;
+    }
+    const { gif, shortPreview } = postJob
+      ? await renderPostGif(postJob, signal, waitForVideo, (current, total) => {
+        status.textContent = "Rendering post GIF…";
+        progress.max = total;
+        progress.value = current;
+      })
+      : await mediaGif(signal);
+    signal.throwIfAborted();
+    status.textContent = "Saving GIF…";
+    await saveBlob(gif, outputName);
+    status.textContent = shortPreview ? "Post GIF downloaded with a 12-second preview."
+      : postJob ? "Post GIF downloaded." : "GIF downloaded.";
+    downloads.hidden = false;
+  } catch (error) {
+    const canceled = task.signal.aborted;
+    status.textContent = canceled ? "Conversion canceled."
+      : error.name === "TimeoutError" ? "Conversion timed out. Try again or save the MP4."
+        : error.name === "TypeError" ? "Couldn’t load the file from X. Try again or save the MP4."
+          : error.message;
+    status.classList.toggle("error", !canceled);
+    retry.hidden = false;
+  } finally {
+    progress.hidden = true;
+    keepOpen.hidden = true;
+    cancel.hidden = true;
+  }
+}
+
+cancel.addEventListener("click", () => task?.abort());
+retry.addEventListener("click", run);
+downloads.addEventListener("click", () => {
+  void chrome.tabs.create({ url: "chrome://downloads/" }).catch(() => {});
+});
+
+if (postJob || audioJob || (source?.origin === "https://video.twimg.com" && source.pathname.endsWith(".mp4") && outputName)) {
+  void run();
+} else {
+  status.textContent = postKey || audioKey ? "This export expired. Start it again on X." : "Choose a file on X to start an export.";
+  progress.hidden = true;
+  cancel.hidden = true;
+}

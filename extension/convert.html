@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Save GIF · Xoink</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="theme.js" type="module"></script>
+  <script src="convert.js" type="module"></script>
+</head>
+<body class="converter">
+  <main class="convert-panel">
+    <header class="header">
+      <div class="title-bar">
+        <span id="export-title">GIF EXPORT</span>
+      </div>
+      <h1 class="masthead"><span class="visually-hidden">Xoink GIF export</span>
+        <canvas class="illumination" width="144" height="28" aria-hidden="true"></canvas>
+        <canvas class="wordmark" aria-hidden="true"></canvas>
+      </h1>
+    </header>
+    <div class="convert-body">
+      <fieldset>
+        <legend id="export-legend">Save as GIF</legend>
+        <p class="status" id="status" role="status" aria-live="polite">Preparing the GIF…</p>
+        <progress id="progress" aria-label="GIF conversion progress"></progress>
+        <p id="keep-open" class="muted" hidden>Keep this tab open until the download finishes.</p>
+        <div class="convert-actions">
+          <button class="secondary" id="cancel" type="button">Cancel</button>
+          <button class="primary" id="retry" type="button" hidden>Try again</button>
+          <button class="primary" id="downloads" type="button" hidden>View downloads</button>
+        </div>
+      </fieldset>
+    </div>
+  </main>
+</body>
+</html>
