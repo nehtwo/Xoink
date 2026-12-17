@@ -20,7 +20,31 @@
       </h1>
     </header>
     <div class="convert-body">
-      <fieldset>
+      <section id="clip-editor" aria-labelledby="clip-heading" hidden>
+        <h2 id="clip-heading">Video to GIF</h2>
+        <label class="clip-file" for="clip-file">Choose a video</label>
+        <input type="file" id="clip-file" accept="video/*,.mp4,.webm,.mov,.m4v" disabled>
+        <fieldset id="clip-selection" hidden>
+          <legend>Cut clip</legend>
+          <video id="clip-video" controls muted playsinline preload="auto" aria-label="Video preview"></video>
+          <div class="clip-time">
+            <label for="clip-start">Start (s)</label>
+            <input type="number" id="clip-start" min="0" step="0.01" inputmode="decimal">
+            <input type="range" id="clip-start-slider" min="0" step="0.01" aria-label="Clip start time">
+          </div>
+          <div class="clip-time">
+            <label for="clip-end">End (s)</label>
+            <input type="number" id="clip-end" min="0.02" step="0.01" inputmode="decimal">
+            <input type="range" id="clip-end-slider" min="0.02" step="0.01" aria-label="Clip end time">
+          </div>
+          <p class="muted" id="clip-length"></p>
+          <div class="convert-actions">
+            <button class="primary" type="button" id="save-clip">Download GIF</button>
+            <button class="secondary" type="button" id="preview-clip">Preview clip</button>
+          </div>
+        </fieldset>
+      </section>
+      <fieldset id="export-state">
         <legend id="export-legend">Save as GIF</legend>
         <p class="status" id="status" role="status" aria-live="polite">Preparing the GIF…</p>
         <progress id="progress" aria-label="GIF conversion progress"></progress>

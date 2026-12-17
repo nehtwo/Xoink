@@ -19,9 +19,12 @@
       <canvas class="wordmark" aria-hidden="true"></canvas>
     </h1>
   </header>
-  <div class="panel-tabs" role="tablist" aria-label="Xoink">
-    <button class="secondary" type="button" id="downloads-tab" role="tab" aria-selected="true" aria-controls="downloads-panel">Downloads</button>
-    <button class="secondary" type="button" id="settings-tab" role="tab" aria-selected="false" aria-controls="settings-panel" tabindex="-1">Settings</button>
+  <div class="panel-tabs">
+    <div class="panel-tab-list" role="tablist" aria-label="Xoink">
+      <button class="secondary" type="button" id="downloads-tab" role="tab" aria-selected="true" aria-controls="downloads-panel">Downloads</button>
+      <button class="secondary" type="button" id="settings-tab" role="tab" aria-selected="false" aria-controls="settings-panel" tabindex="-1">Settings</button>
+    </div>
+    <a class="secondary clip-link" href="convert.html?trim" target="_blank" rel="noopener">Video to GIF</a>
   </div>
   <main id="downloads-panel" role="tabpanel" aria-labelledby="downloads-tab">
     <form id="lookup">

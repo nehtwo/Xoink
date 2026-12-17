@@ -72,7 +72,10 @@ button:disabled { cursor: progress; }
 .post-export { margin-top: 8px; }
 .post-export-actions { display: flex; gap: 8px; }
 .post-export .status { margin: 5px 0 0; }
-.panel-tabs { display: flex; gap: 4px; padding: 4px 14px; border-bottom: 2px solid var(--highlight); }
+.panel-tabs { display: flex; justify-content: space-between; gap: 4px; padding: 4px 14px; border-bottom: 2px solid var(--highlight); }
+.panel-tab-list { display: flex; gap: 4px; }
+.clip-link { display: inline-flex; align-items: center; text-decoration: none; }
+.clip-link:is(:hover, :focus-visible) { background: var(--highlight); color: var(--base); }
 .panel-tabs [aria-selected="true"] { color: var(--base); background: var(--highlight); }
 #settings-panel { padding: 11px 14px 14px; }
 .theme-setting {
@@ -219,6 +222,47 @@ progress {
 progress::-webkit-progress-bar { background: var(--base); }
 progress::-webkit-progress-value { background: var(--dither); }
 .convert-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 9px; }
+.trim-mode .convert-panel { width: min(100%, 648px); }
+#clip-heading { margin: 0 0 10px; padding: 0; }
+.clip-file { display: block; margin-bottom: 4px; color: var(--dither); font-size: 12px; }
+#clip-file { display: block; width: 100%; color: var(--highlight); }
+#clip-file::file-selector-button {
+  min-height: 30px;
+  margin-inline-end: 8px;
+  border: 2px solid var(--dither);
+  border-radius: 0;
+  background: var(--base);
+  color: var(--highlight);
+  font: inherit;
+  cursor: pointer;
+}
+#clip-file::file-selector-button:hover { background: var(--highlight); color: var(--base); }
+#clip-selection, #clip-editor:not([hidden]) + #export-state { margin-top: 12px; }
+#clip-video { display: block; width: 100%; max-height: min(38vh, 332px); background: #000; }
+.clip-time {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 8ch);
+  gap: 2px 8px;
+  align-items: center;
+  margin-top: 9px;
+}
+.clip-time input[type="number"] {
+  width: 100%;
+  padding: 2px 4px;
+  border: 1px solid var(--dither);
+  border-radius: 0;
+  background: var(--base);
+  color: var(--highlight);
+  font-variant-numeric: tabular-nums;
+}
+.clip-time input[type="range"] {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0;
+  accent-color: var(--dither);
+}
+#clip-length { margin-block: 8px; font-variant-numeric: tabular-nums; }
+#clip-editor button:disabled { opacity: 0.56; cursor: default; }
 
 @media (max-width: 400px) {
   .popup main, .convert-body { padding-inline: 10px; }
