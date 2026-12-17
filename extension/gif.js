@@ -38,10 +38,7 @@ function colorBox(colors, histogram) {
   return { colors, pixels, shift: shifts[ranges.indexOf(range)], score: range * Math.sqrt(pixels) };
 }
 
-function nearestColor(bin, palette, start, end) {
-  const red = (bin >> 10) * 8 + 4;
-  const green = ((bin >> 5) & 31) * 8 + 4;
-  const blue = (bin & 31) * 8 + 4;
+function nearestColor(red, green, blue, palette, start, end) {
   let nearest = start;
   let best = Infinity;
   for (let index = start; index < end; index++) {
@@ -55,7 +52,54 @@ function nearestColor(bin, palette, start, end) {
   return nearest;
 }
 
-function adaptivePalette(rgba, indices, width, { background, transparent, colorLimit, dither }) {
+function exactPalette(rgba, indices, colorLimit) {
+  const palette = new Uint8Array(768);
+  const colors = new Map();
+  for (let index = 0, offset = 0; index < indices.length; index++, offset += 4) {
+    const r = rgba[offset], g = rgba[offset + 1], b = rgba[offset + 2];
+    const rgb = (r << 16) | (g << 8) | b;
+    let color = colors.get(rgb);
+    if (color === undefined) {
+      if (colors.size === colorLimit) return null;
+      color = colors.size;
+      colors.set(rgb, color);
+      palette.set([r, g, b], color * 3);
+    }
+    indices[index] = color;
+  }
+  return palette;
+}
+
+function refinePalette(colors, histogram, palette, lookup, start, end) {
+  // Give each occupied bin a closer swatch, then recenter each swatch on its assigned pixels.
+  const totals = new Uint32Array(256 * 4);
+  for (const bin of colors) {
+    const offset = bin * 4;
+    const count = histogram[offset];
+    const red = histogram[offset + 1];
+    const green = histogram[offset + 2];
+    const blue = histogram[offset + 3];
+    const index = nearestColor(red / count, green / count, blue / count, palette, start, end);
+    lookup[bin] = index;
+    totals[index * 4] += count;
+    totals[index * 4 + 1] += red;
+    totals[index * 4 + 2] += green;
+    totals[index * 4 + 3] += blue;
+  }
+  for (let index = start; index < end; index++) {
+    const count = totals[index * 4];
+    if (!count) continue;
+    for (let channel = 0; channel < 3; channel++) {
+      palette[index * 3 + channel] = Math.round(totals[index * 4 + channel + 1] / count);
+    }
+  }
+}
+
+function adaptivePalette(rgba, indices, width, { background, transparent, colorLimit, dither, refine }) {
+  if (refine && !transparent && background === undefined) {
+    const exact = exactPalette(rgba, indices, colorLimit);
+    if (exact) return exact;
+  }
   const palette = new Uint8Array(768);
   const firstOpaque = transparent ? 1 : 0;
   const firstAdaptive = firstOpaque + Number(background !== undefined);
@@ -101,6 +145,8 @@ function adaptivePalette(rgba, indices, width, { background, transparent, colorL
     }
     palette.set([Math.round(red / pixels), Math.round(green / pixels), Math.round(blue / pixels)], index * 3);
   }
+  const end = firstAdaptive + boxes.length;
+  if (refine) refinePalette(colors, histogram, palette, lookup, firstAdaptive, end);
   // Spread bounded quantization error to neighboring pixels. Keep exact backgrounds and holes untouched.
   const errors = dither ? new Float32Array((width + 2) * 3) : null;
   let carryR = 0, carryG = 0, carryB = 0;
@@ -118,7 +164,10 @@ function adaptivePalette(rgba, indices, width, { background, transparent, colorL
       const green = Math.max(0, Math.min(255, g + errors[errorOffset + 1] + carryG));
       const blue = Math.max(0, Math.min(255, b + errors[errorOffset + 2] + carryB));
       const bin = colorBin(red, green, blue);
-      if (lookup[bin] < 0) lookup[bin] = nearestColor(bin, palette, firstAdaptive, firstAdaptive + boxes.length);
+      if (lookup[bin] < 0) {
+        lookup[bin] = nearestColor((bin >> 10) * 8 + 4, ((bin >> 5) & 31) * 8 + 4, (bin & 31) * 8 + 4,
+          palette, firstAdaptive, end);
+      }
       const index = lookup[bin];
       indices[i] = index;
       const paletteOffset = index * 3;
@@ -200,7 +249,7 @@ function compress(pixels) {
 }
 
 export class GifEncoder {
-  constructor(width, height, { transparent = false, background, adaptive = false, colorLimit = 256, dither = false } = {}) {
+  constructor(width, height, { transparent = false, background, adaptive = false, colorLimit = 256, dither = false, refine = false } = {}) {
     if (![width, height].every(value => Number.isInteger(value) && value >= 1 && value <= 1600) || width * height > 1200000) {
       throw new RangeError("GIF dimensions exceed the supported canvas size.");
     }
@@ -213,6 +262,7 @@ export class GifEncoder {
       transparent,
       colorLimit: Math.min(256, Math.max(3, colorLimit)),
       dither,
+      refine,
     } : null;
     const palette = globalPalette();
     if (transparent && !adaptive) palette[5] = 0; // Index 0 is transparent and index 1 provides opaque black.

@@ -98,7 +98,9 @@ async function convertVideo(video, signal, quality, range) {
   canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
   const context = canvas.getContext("2d", { alpha: false, willReadFrequently: true });
   if (!context) throw new Error("Chrome couldn’t prepare the GIF canvas.");
-  const encoder = new GifEncoder(canvas.width, canvas.height, { adaptive: true, colorLimit: quality.colors });
+  const encoder = new GifEncoder(canvas.width, canvas.height, {
+    adaptive: true, refine: true, dither: quality.colors >= 128, colorLimit: quality.colors,
+  });
   progress.max = duration;
   progress.value = 0;
   status.textContent = "Converting animation…";

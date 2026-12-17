@@ -33,6 +33,8 @@ On X, open the Xoink menu on a video post and choose **Convert to GIF**. This op
 
 Open **Video to GIF** in the Xoink popup and choose a video from your device. Set the start and end with the sliders or enter times in seconds. Use **Preview clip** to check the cut, then click **Download GIF**. You can select up to 20 seconds from a longer video. The export uses **Settings → GIF quality** and runs locally in Chrome.
 
+Video-to-GIF conversion matches the frame’s colors to its GIF palette. Higher quality settings use color dithering to smooth gradients.
+
 ## Appearance
 
 Choose Monochrome, Blue Screen, Terminal, Radiation, or Paper under **Settings → Theme**. Xoink remembers the choice locally and uses it in the popup, GIF exporter, and on-post wordmark. The masthead pairs a pixel rendering of the X logo with Jacquard 24 lettering and an original dithered arch. Body text uses bundled IBM Plex Mono. [X Brand Toolkit](https://about.x.com/en/who-we-are/brand-toolkit) · [IBM Plex license](extension/fonts/IBMPlexMono-LICENSE.txt) · [Jacquard 24 license](extension/fonts/Jacquard24-OFL.txt)
