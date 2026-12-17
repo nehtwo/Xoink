@@ -1,11 +1,16 @@
 const maxClip = 2000;
 const minClip = 2;
 
-export function initClipEditor({ remote, waitForVideo, loadMp4, run, showStatus }) {
+export function initClipEditor({ remote, prepared, waitForVideo, loadMp4, run, showStatus }) {
   const editor = document.querySelector("#clip-editor");
   const picker = document.querySelector("#clip-file");
   const selection = document.querySelector("#clip-selection");
-  const video = document.querySelector("#clip-video");
+  const placeholder = document.querySelector("#clip-video");
+  const video = prepared?.video ?? placeholder;
+  if (prepared) {
+    for (const { name, value } of placeholder.attributes) video.setAttribute(name, value);
+    placeholder.replaceWith(video);
+  }
   const startTime = document.querySelector("#clip-start");
   const endTime = document.querySelector("#clip-end");
   const startSlider = document.querySelector("#clip-start-slider");
@@ -59,6 +64,21 @@ export function initClipEditor({ remote, waitForVideo, loadMp4, run, showStatus 
     previewUrl = undefined;
   }
 
+  function showSelection(name, initialLength = maxClip) {
+    duration = Math.floor(video.duration * 100);
+    if (!Number.isFinite(duration) || duration < minClip || !video.videoWidth || !video.videoHeight) {
+      throw new Error("Choose a video with a readable duration and picture.");
+    }
+    clipName = name;
+    start = 0;
+    end = Math.min(duration, initialLength);
+    startSlider.max = (duration - minClip) / 100;
+    endSlider.max = endTime.max = duration / 100;
+    syncSelection();
+    selection.hidden = false;
+    showStatus("");
+  }
+
   async function chooseVideo(selected) {
     loading?.abort();
     const request = new AbortController();
@@ -79,24 +99,13 @@ export function initClipEditor({ remote, waitForVideo, loadMp4, run, showStatus 
       // The same buffered source is used for the preview and for precise frame seeks during export.
       previewUrl = URL.createObjectURL(blob);
       await waitForVideo(video, "loadeddata", signal, () => { video.src = previewUrl; });
+      signal.throwIfAborted();
       if (remote) {
-        clipName = remote.name;
+        showSelection(remote.name);
       } else {
         const stem = selected.name.replace(/\.[^.]+$/, "").replace(/[^\p{L}\p{N}_. -]/gu, "_").slice(0, 96).trim();
-        clipName = `xoink-${stem || "video"}.gif`;
+        showSelection(`xoink-${stem || "video"}.gif`);
       }
-      signal.throwIfAborted();
-      duration = Math.floor(video.duration * 100);
-      if (!Number.isFinite(duration) || duration < minClip || !video.videoWidth || !video.videoHeight) {
-        throw new Error("Choose a video with a readable duration and picture.");
-      }
-      start = 0;
-      end = Math.min(duration, maxClip);
-      startSlider.max = (duration - minClip) / 100;
-      endSlider.max = endTime.max = duration / 100;
-      syncSelection();
-      selection.hidden = false;
-      showStatus("");
     } catch (error) {
       if (request.signal.aborted) return;
       resetPreview();
@@ -155,7 +164,10 @@ export function initClipEditor({ remote, waitForVideo, loadMp4, run, showStatus 
   });
 
   editor.hidden = false;
-  if (remote) {
+  if (prepared) {
+    document.querySelector("#clip-file-picker").hidden = true;
+    showSelection(prepared.name, prepared.initialLength);
+  } else if (remote) {
     document.querySelector("#clip-file-picker").hidden = true;
     void chooseVideo();
   } else {

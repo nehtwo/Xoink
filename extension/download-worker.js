@@ -49,7 +49,7 @@ async function downloadFromPostMenu(snapshot, format) {
     return { status: "Tweet PNG sent to Chrome downloads." };
   }
   if (format === "gif") {
-    await openPostAnimation(snapshot, undefined, true);
+    await openPostAnimation(snapshot, undefined, { allowStill: true, trim: true });
     return { status: "Tweet GIF export opened." };
   }
   if (format === "image") {
@@ -159,7 +159,7 @@ async function resolvePostClips(snapshot, post, prefix, knownEmbed, kind) {
   }));
 }
 
-async function openPostAnimation(snapshot, embed, allowStill = false) {
+async function openPostAnimation(snapshot, embed, { allowStill = false, trim = false } = {}) {
   const [post, options] = await Promise.all([preparePost(snapshot), getCopyOptions()]);
   const [main, quote] = await Promise.all([
     resolvePostClips(snapshot, post, "main", embed),
@@ -168,7 +168,7 @@ async function openPostAnimation(snapshot, embed, allowStill = false) {
   const clips = [...main, ...quote];
   if (!clips.length && !allowStill) throw new Error("There’s no animation in this post.");
   const id = parsePost(snapshot.url)?.id;
-  await openConverterJob("post", { post, options, clips, id });
+  await openConverterJob("post", { post, options, clips, id, trim: trim && clips.length > 0 });
   return { opened: true };
 }
 

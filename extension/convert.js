@@ -1,6 +1,6 @@
 import { filename, mediaUrl, readBytes, startDownload } from "./media.js";
 import { GifEncoder } from "./gif.js";
-import { renderPostGif } from "./post-animation.js";
+import { preparePostTrim, renderPostGif } from "./post-animation.js";
 import { getCopyOptions, gifExportQuality } from "./copy-options.js";
 
 const status = document.querySelector("#status");
@@ -48,6 +48,8 @@ try {
 }
 if (postJob) outputName = /^[1-9][0-9]{0,19}$/.test(postJob.id) ? `x-post-${postJob.id}.gif` : "x-post.gif";
 const validSource = source?.origin === "https://video.twimg.com" && source.pathname.endsWith(".mp4") && outputName;
+const postTrim = postJob?.trim && postJob.clips.length > 0;
+let postTrimVideos;
 let task;
 
 function waitForVideo(video, event, signal, start) {
@@ -150,8 +152,11 @@ async function fetchMp4(url, signal, limit, sizeMessage) {
   return new Blob(await readBytes(response, limit, sizeMessage), { type: "video/mp4" });
 }
 
-function fetchXClip(url, signal) {
-  return fetchMp4(url, signal, 64 * 1024 * 1024, "This X video is too large to trim. The source limit is 64 MiB.");
+function fetchXClip(url, signal, available = Infinity) {
+  const sourceLimit = 64 * 1024 * 1024;
+  return fetchMp4(url, signal, Math.min(sourceLimit, available), available < sourceLimit
+    ? "The videos in this post exceed the 128 MiB trim limit."
+    : "This X video is too large to trim. The source limit is 64 MiB.");
 }
 
 async function convertMp4Blob(blob, signal, quality) {
@@ -231,15 +236,15 @@ async function run(clip) {
       downloads.hidden = false;
       return;
     }
-    const { gif, shortPreview } = clip
-      ? { gif: await convertVideo(clip.video, signal, gifExportQuality((await getCopyOptions()).gifQuality), clip) }
-      : postJob
+    const { gif, shortPreview } = postJob
       ? await renderPostGif(postJob, signal, waitForVideo, (current, total) => {
         status.textContent = "Rendering post GIF…";
         progress.max = total;
         progress.value = current;
-      })
-      : await mediaGif(signal);
+      }, clip && { start: clip.start, end: clip.end, videos: postTrimVideos })
+      : clip
+        ? { gif: await convertVideo(clip.video, signal, gifExportQuality((await getCopyOptions()).gifQuality), clip) }
+        : await mediaGif(signal);
     signal.throwIfAborted();
     status.textContent = "Saving GIF…";
     await saveBlob(gif, clip?.name ?? outputName);
@@ -267,22 +272,35 @@ downloads.addEventListener("click", () => {
   void chrome.tabs.create({ url: "chrome://downloads/" }).catch(() => {});
 });
 
-if (trimMode && (!params.has("source") || validSource)) {
+if (postTrim || (trimMode && (!params.has("source") || validSource))) {
   document.body.classList.add("trim-mode");
-  document.title = "Video to GIF · Xoink";
+  document.title = postTrim ? "Post GIF · Xoink" : "Video to GIF · Xoink";
   document.querySelector("#export-legend").textContent = "GIF export";
   exportState.hidden = progress.hidden = cancel.hidden = true;
   const { initClipEditor } = await import("./clip-editor.js");
   const remote = validSource ? { url: source.href, name: outputName.replace(/\.gif$/, "-clip.gif") } : null;
-  initClipEditor({ remote, waitForVideo, run,
-    loadMp4: fetchXClip,
-    showStatus(text, error = false) {
-      exportState.hidden = !text;
-      status.textContent = text;
-      status.classList.toggle("error", error);
-      downloads.hidden = true;
-    },
-  });
+  function showStatus(text, error = false) {
+    exportState.hidden = !text;
+    status.textContent = text;
+    status.classList.toggle("error", error);
+    downloads.hidden = true;
+  }
+  if (postTrim) {
+    document.querySelector("#clip-heading").textContent = "Post GIF";
+    document.querySelector("#save-clip").textContent = "Download post GIF";
+    showStatus("Loading post video…");
+    try {
+      const { preview, videos } = await preparePostTrim(postJob, AbortSignal.timeout(75000), waitForVideo, fetchXClip);
+      postTrimVideos = videos;
+      document.querySelector("#clip-shared-range").hidden = videos.size < 2;
+      initClipEditor({ prepared: { video: preview, name: outputName, initialLength: 1200 }, waitForVideo, run, showStatus });
+    } catch (error) {
+      showStatus(["TypeError", "TimeoutError"].includes(error.name) ?
+        "Couldn’t load the post video. Reopen Download Post (GIF) to try again." : error.message, true);
+    }
+  } else {
+    initClipEditor({ remote, waitForVideo, run, loadMp4: fetchXClip, showStatus });
+  }
 } else if (!trimMode && (postJob || audioJob || validSource)) {
   void run();
 } else {

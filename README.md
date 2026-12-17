@@ -19,7 +19,7 @@ Click the **Xoink** wordmark in the upper-right of a post header, just to the le
 - **Download Audio** extracts the video’s audio as an MP3. Keep the converter tab open until the download starts. Silent clips and clips with no decodable audio show an error.
 - **Download Post** saves a PNG of the whole post.
 - **Copy Post** puts that PNG on the clipboard for pasting. On video posts, the image includes the video preview.
-- **Download Post (GIF)** saves the whole post with up to 12 seconds of silent motion for video and GIF posts. Still posts export as a single-frame GIF.
+- **Download Post (GIF)** opens the clip editor for animated posts. Set a start and end, preview the cut, and save a whole-post GIF with up to 20 seconds of silent motion. The default selection is the first 12 seconds or the full video when shorter. The same time range applies to every video in a post, and shorter videos hold their last frame. Still posts export as a single-frame GIF.
 
 You can also right-click a post to open the same menu. Hold **Shift** while right-clicking to use the page’s regular menu.
 
