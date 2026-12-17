@@ -237,8 +237,9 @@ export function startDownload(url, name) {
   return chrome.downloads.download({ url, filename: name, conflictAction: "uniquify" });
 }
 
-export function openGifExport(source, id, index) {
+export function openGifExport(source, id, index, { trim = false } = {}) {
   const url = new URL(chrome.runtime.getURL("convert.html"));
+  if (trim) url.searchParams.set("trim", "");
   url.hash = new URLSearchParams({ source, id: id ?? "", index: String(index) }).toString();
   return chrome.tabs.create({ url: url.href });
 }

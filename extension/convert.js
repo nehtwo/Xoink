@@ -10,8 +10,8 @@ const cancel = document.querySelector("#cancel");
 const retry = document.querySelector("#retry");
 const downloads = document.querySelector("#downloads");
 const params = new URLSearchParams(location.hash.slice(1));
-const trimMode = new URLSearchParams(location.search).has("trim") && !location.hash;
-if (location.hash) history.replaceState(null, "", location.pathname);
+const trimMode = new URLSearchParams(location.search).has("trim");
+if (!trimMode && location.hash) history.replaceState(null, "", location.pathname);
 const exportState = document.querySelector("#export-state");
 const source = mediaUrl(params.get("source"));
 const postKey = params.get("postJob") ?? "";
@@ -27,8 +27,8 @@ async function takeJob(key) {
     return null;
   }
 }
-const postJob = postKey ? await takeJob(postKey) : null;
-const audioJob = audioKey ? await takeJob(audioKey) : null;
+const postJob = !trimMode && postKey ? await takeJob(postKey) : null;
+const audioJob = !trimMode && audioKey ? await takeJob(audioKey) : null;
 const audioFinished = new Set();
 const audioSilent = new Set();
 if (audioJob) {
@@ -47,6 +47,7 @@ try {
   // A direct visit to this page has no export job.
 }
 if (postJob) outputName = /^[1-9][0-9]{0,19}$/.test(postJob.id) ? `x-post-${postJob.id}.gif` : "x-post.gif";
+const validSource = source?.origin === "https://video.twimg.com" && source.pathname.endsWith(".mp4") && outputName;
 let task;
 
 function waitForVideo(video, event, signal, start) {
@@ -73,57 +74,46 @@ function waitForVideo(video, event, signal, start) {
   });
 }
 
-async function convertVideo(blob, signal, quality, range) {
-  const video = document.createElement("video");
-  video.preload = "auto";
-  video.muted = true;
-  const inputUrl = URL.createObjectURL(blob);
-  try {
-    await waitForVideo(video, "loadeddata", signal, () => { video.src = inputUrl; });
-    if (!Number.isFinite(video.duration) || video.duration <= 0 || !video.videoWidth || !video.videoHeight) {
-      throw new Error("Chrome couldn’t read the animation’s duration or dimensions.");
-    }
-    if (!range && video.duration > 20.01) throw new Error("GIF export supports animations up to 20 seconds. You can still save the MP4.");
-    if (video.videoWidth * video.videoHeight > 4096 * 2160) {
-      throw new Error(range ? "This video exceeds the supported dimensions. Choose a smaller video."
-        : "This animation is too large for GIF export. You can still save the MP4.");
-    }
-    const start = range?.start ?? 0;
-    const duration = range ? range.end - range.start : Math.max(2, Math.round(video.duration * 100));
-    if (range && (start < 0 || range.end > Math.floor(video.duration * 100) || duration < 2 || duration > 2000)) {
-      throw new Error("Choose a clip of up to 20 seconds within the video.");
-    }
-    const frames = Math.ceil(duration / quality.frameDelay);
-    const scale = Math.min(1, quality.edge / Math.max(video.videoWidth, video.videoHeight),
-      Math.sqrt(quality.pixelBudget / (video.videoWidth * video.videoHeight * frames)));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
-    canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
-    const context = canvas.getContext("2d", { alpha: false, willReadFrequently: true });
-    if (!context) throw new Error("Chrome couldn’t prepare the GIF canvas.");
-    const encoder = new GifEncoder(canvas.width, canvas.height, { adaptive: true, colorLimit: quality.colors });
-    progress.max = duration;
-    progress.value = 0;
-    status.textContent = "Converting animation…";
-    for (let elapsed = 0; elapsed < duration;) {
-      signal.throwIfAborted();
-      const time = (start + elapsed) / 100;
-      if (time > 0 && video.currentTime !== time) {
-        await waitForVideo(video, "seeked", signal, () => { video.currentTime = time; });
-      }
-      context.drawImage(video, 0, 0, canvas.width, canvas.height);
-      let delay = Math.min(quality.frameDelay, duration - elapsed);
-      if (duration - elapsed - delay === 1) delay++;
-      encoder.addFrame(context.getImageData(0, 0, canvas.width, canvas.height).data, delay);
-      elapsed += delay;
-      progress.value = elapsed;
-    }
-    return encoder.finish();
-  } finally {
-    video.removeAttribute("src");
-    video.load();
-    URL.revokeObjectURL(inputUrl);
+async function convertVideo(video, signal, quality, range) {
+  if (!Number.isFinite(video.duration) || video.duration <= 0 || !video.videoWidth || !video.videoHeight) {
+    throw new Error("Chrome couldn’t read the animation’s duration or dimensions.");
   }
+  if (!range && video.duration > 20.01) throw new Error("GIF export supports animations up to 20 seconds. You can still save the MP4.");
+  if (video.videoWidth * video.videoHeight > 4096 * 2160) {
+    throw new Error(range ? "This video exceeds the supported dimensions. Choose a smaller video."
+      : "This animation is too large for GIF export. You can still save the MP4.");
+  }
+  const start = range?.start ?? 0;
+  const duration = range ? range.end - range.start : Math.max(2, Math.round(video.duration * 100));
+  if (range && (start < 0 || range.end > Math.floor(video.duration * 100) || duration < 2 || duration > 2000)) {
+    throw new Error("Choose a clip of up to 20 seconds within the video.");
+  }
+  const frames = Math.ceil(duration / quality.frameDelay);
+  const scale = Math.min(1, quality.edge / Math.max(video.videoWidth, video.videoHeight),
+    Math.sqrt(quality.pixelBudget / (video.videoWidth * video.videoHeight * frames)));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+  canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+  const context = canvas.getContext("2d", { alpha: false, willReadFrequently: true });
+  if (!context) throw new Error("Chrome couldn’t prepare the GIF canvas.");
+  const encoder = new GifEncoder(canvas.width, canvas.height, { adaptive: true, colorLimit: quality.colors });
+  progress.max = duration;
+  progress.value = 0;
+  status.textContent = "Converting animation…";
+  for (let elapsed = 0; elapsed < duration;) {
+    signal.throwIfAborted();
+    const time = (start + elapsed) / 100;
+    if (time > 0 && video.currentTime !== time) {
+      await waitForVideo(video, "seeked", signal, () => { video.currentTime = time; });
+    }
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    let delay = Math.min(quality.frameDelay, duration - elapsed);
+    if (duration - elapsed - delay === 1) delay++;
+    encoder.addFrame(context.getImageData(0, 0, canvas.width, canvas.height).data, delay);
+    elapsed += delay;
+    progress.value = elapsed;
+  }
+  return encoder.finish();
 }
 
 function waitForDownload(id) {
@@ -147,9 +137,8 @@ function waitForDownload(id) {
   });
 }
 
-async function mediaGif(signal) {
-  const { gifQuality } = await getCopyOptions();
-  const response = await fetch(source.href, {
+async function fetchMp4(url, signal, limit, sizeMessage) {
+  const response = await fetch(url, {
     credentials: "omit",
     redirect: "error",
     referrerPolicy: "no-referrer",
@@ -158,9 +147,33 @@ async function mediaGif(signal) {
   if (!response.ok || !/^(?:video\/mp4|application\/octet-stream)(?:;|$)/i.test(response.headers.get("content-type") ?? "")) {
     throw new Error("X didn’t return a playable MP4. Find the animation again and retry.");
   }
-  const parts = await readBytes(response, 24 * 1024 * 1024, "This animation exceeds the 24 MiB GIF export limit. You can still save the MP4.");
-  const gif = await convertVideo(new Blob(parts, { type: "video/mp4" }), signal, gifExportQuality(gifQuality));
-  return { gif, shortPreview: false };
+  return new Blob(await readBytes(response, limit, sizeMessage), { type: "video/mp4" });
+}
+
+function fetchXClip(url, signal) {
+  return fetchMp4(url, signal, 64 * 1024 * 1024, "This X video is too large to trim. The source limit is 64 MiB.");
+}
+
+async function convertMp4Blob(blob, signal, quality) {
+  const inputUrl = URL.createObjectURL(blob);
+  const video = document.createElement("video");
+  video.preload = "auto";
+  video.muted = true;
+  try {
+    await waitForVideo(video, "loadeddata", signal, () => { video.src = inputUrl; });
+    return await convertVideo(video, signal, quality);
+  } finally {
+    video.removeAttribute("src");
+    video.load();
+    URL.revokeObjectURL(inputUrl);
+  }
+}
+
+async function mediaGif(signal) {
+  const { gifQuality } = await getCopyOptions();
+  const blob = await fetchMp4(source.href, signal, 24 * 1024 * 1024,
+    "This animation exceeds the 24 MiB GIF export limit. You can still save the MP4.");
+  return { gif: await convertMp4Blob(blob, signal, gifExportQuality(gifQuality)), shortPreview: false };
 }
 
 async function saveBlob(blob, name) {
@@ -219,7 +232,7 @@ async function run(clip) {
       return;
     }
     const { gif, shortPreview } = clip
-      ? { gif: await convertVideo(clip.file, signal, gifExportQuality((await getCopyOptions()).gifQuality), clip) }
+      ? { gif: await convertVideo(clip.video, signal, gifExportQuality((await getCopyOptions()).gifQuality), clip) }
       : postJob
       ? await renderPostGif(postJob, signal, waitForVideo, (current, total) => {
         status.textContent = "Rendering post GIF…";
@@ -237,7 +250,7 @@ async function run(clip) {
     const canceled = task.signal.aborted;
     status.textContent = canceled ? "Conversion canceled."
       : error.name === "TimeoutError" ? (clip ? "Conversion timed out. Try a shorter clip." : "Conversion timed out. Try again or save the MP4.")
-        : error.name === "TypeError" ? (clip ? "Couldn’t read this video. Try another file." : "Couldn’t load the file from X. Try again or save the MP4.")
+        : error.name === "TypeError" ? (clip ? "Couldn’t read this clip. Choose another selection and try again." : "Couldn’t load the file from X. Try again or save the MP4.")
           : error.message;
     status.classList.toggle("error", !canceled);
     retry.hidden = Boolean(clip);
@@ -254,22 +267,26 @@ downloads.addEventListener("click", () => {
   void chrome.tabs.create({ url: "chrome://downloads/" }).catch(() => {});
 });
 
-if (trimMode) {
+if (trimMode && (!params.has("source") || validSource)) {
   document.body.classList.add("trim-mode");
   document.title = "Video to GIF · Xoink";
   document.querySelector("#export-legend").textContent = "GIF export";
   exportState.hidden = progress.hidden = cancel.hidden = true;
   const { initClipEditor } = await import("./clip-editor.js");
-  initClipEditor({ waitForVideo, run, showStatus(text, error = false) {
-    exportState.hidden = !text;
-    status.textContent = text;
-    status.classList.toggle("error", error);
-    downloads.hidden = true;
-  } });
-} else if (postJob || audioJob || (source?.origin === "https://video.twimg.com" && source.pathname.endsWith(".mp4") && outputName)) {
+  const remote = validSource ? { url: source.href, name: outputName.replace(/\.gif$/, "-clip.gif") } : null;
+  initClipEditor({ remote, waitForVideo, run,
+    loadMp4: fetchXClip,
+    showStatus(text, error = false) {
+      exportState.hidden = !text;
+      status.textContent = text;
+      status.classList.toggle("error", error);
+      downloads.hidden = true;
+    },
+  });
+} else if (!trimMode && (postJob || audioJob || validSource)) {
   void run();
 } else {
-  status.textContent = postKey || audioKey ? "This export expired. Start it again on X." : "Choose a file on X to start an export.";
+  status.textContent = postKey || audioKey || trimMode ? "This export expired. Start it again on X." : "Choose a file on X to start an export.";
   progress.hidden = true;
   cancel.hidden = true;
 }

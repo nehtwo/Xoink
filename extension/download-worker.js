@@ -38,7 +38,7 @@ function originalImage(raw) {
 }
 
 async function downloadFromPostMenu(snapshot, format) {
-  if (!snapshot || typeof snapshot !== "object" || !["image", "mp4", "mp3", "png", "gif", "media-gif"].includes(format)) {
+  if (!snapshot || typeof snapshot !== "object" || !["image", "mp4", "mp3", "png", "gif", "media-gif", "trim-gif"].includes(format)) {
     throw new Error("Choose a download from a post on X.");
   }
   const id = parsePost(snapshot.url)?.id;
@@ -70,7 +70,8 @@ async function downloadFromPostMenu(snapshot, format) {
 
   const audioOnly = format === "mp3";
   const gifOnly = format === "media-gif";
-  const kind = audioOnly ? "video" : gifOnly ? "gif" : undefined;
+  const trimGif = format === "trim-gif";
+  const kind = audioOnly || trimGif ? "video" : gifOnly ? "gif" : undefined;
   const rawMedia = scope => scope && { media: (Array.isArray(scope.media) ? scope.media : []).slice(0, 4)
     .map(item => ({ kind: item?.kind, url: postImageUrl(item?.url) })) };
   const [main, quote] = await Promise.all([
@@ -96,6 +97,11 @@ async function downloadFromPostMenu(snapshot, format) {
     return { status: "GIF download started." };
   }
   const urls = [...new Set([...main, ...quote].map(([, source]) => source))];
+  if (trimGif) {
+    if (!urls.length) throw new Error("This post has no playable video to convert.");
+    for (const [index, source] of urls.entries()) await openGifExport(source, id, index + 1, { trim: true });
+    return { status: "GIF editor opened." };
+  }
   if (!urls.length) throw new Error(audioOnly ? "This post has no video to extract audio from." : "This post has no downloadable MP4.");
   if (audioOnly) {
     await openConverterJob("audio", { urls, name });

@@ -97,13 +97,18 @@ function renderResults(items, post, controller) {
       }
     });
     actions.append(save);
-    if (item.kind === "gif" && item.format === "mp4") {
-      const convert = makeButton("Save GIF", "secondary");
+    if (item.format === "mp4") {
+      const trim = item.kind === "video";
+      const convert = makeButton(trim ? "Convert to GIF" : "Save GIF", "secondary");
       convert.setAttribute("aria-label", `Convert ${title.textContent} to a GIF file`);
       convert.addEventListener("click", async () => {
         convert.disabled = true;
         try {
-          await openGifExport(item.url, post.id, index + 1);
+          if (trim && item.source === "player" && !await verifyDirectMp4(item.url)) {
+            if (!controller.signal.aborted) setStatus("X only exposed an incomplete or unsupported player file.", true);
+            return;
+          }
+          await openGifExport(item.url, post.id, index + 1, { trim });
         } catch {
           if (!controller.signal.aborted) setStatus("Chrome could not open the GIF converter.", true);
         } finally {

@@ -29,6 +29,8 @@ When updating an unpacked installation, replace the installed files, click **Rel
 
 ## Convert a video to GIF
 
+On X, open the Xoink menu on a video post and choose **Convert to GIF**. This opens the trim editor with the video ready to preview. The toolbar popup also offers **Convert to GIF** beside each video result. X video sources up to 64 MiB are supported, and only the GIF is saved.
+
 Open **Video to GIF** in the Xoink popup and choose a video from your device. Set the start and end with the sliders or enter times in seconds. Use **Preview clip** to check the cut, then click **Download GIF**. You can select up to 20 seconds from a longer video. The export uses **Settings → GIF quality** and runs locally in Chrome.
 
 ## Appearance

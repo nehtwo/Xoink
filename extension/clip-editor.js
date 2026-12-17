@@ -1,7 +1,7 @@
 const maxClip = 2000;
 const minClip = 2;
 
-export function initClipEditor({ waitForVideo, run, showStatus }) {
+export function initClipEditor({ remote, waitForVideo, loadMp4, run, showStatus }) {
   const editor = document.querySelector("#clip-editor");
   const picker = document.querySelector("#clip-file");
   const selection = document.querySelector("#clip-selection");
@@ -13,7 +13,7 @@ export function initClipEditor({ waitForVideo, run, showStatus }) {
   const clipLength = document.querySelector("#clip-length");
   const preview = document.querySelector("#preview-clip");
   const save = document.querySelector("#save-clip");
-  let file;
+  let clipName;
   let previewUrl;
   let loading;
   let duration = 0;
@@ -52,33 +52,44 @@ export function initClipEditor({ waitForVideo, run, showStatus }) {
     syncSelection();
   }
 
-  picker.addEventListener("change", async () => {
+  function resetPreview() {
+    video.removeAttribute("src");
+    video.load();
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = undefined;
+  }
+
+  async function chooseVideo(selected) {
     loading?.abort();
     const request = new AbortController();
     loading = request;
     stopPreview();
     selection.hidden = true;
-    video.removeAttribute("src");
-    video.load();
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    const selected = picker.files[0];
-    file = undefined;
-    previewUrl = undefined;
-    if (!selected) {
+    resetPreview();
+    clipName = undefined;
+    if (!selected && !remote) {
       showStatus("");
       return;
     }
-    showStatus("Loading video…");
-    previewUrl = URL.createObjectURL(selected);
+    showStatus(remote ? "Loading video from X…" : "Loading video…");
     try {
-      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15000)]);
+      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(remote ? 40000 : 15000)]);
+      const blob = remote ? await loadMp4(remote.url, signal) : selected;
+      signal.throwIfAborted();
+      // The same buffered source is used for the preview and for precise frame seeks during export.
+      previewUrl = URL.createObjectURL(blob);
       await waitForVideo(video, "loadeddata", signal, () => { video.src = previewUrl; });
+      if (remote) {
+        clipName = remote.name;
+      } else {
+        const stem = selected.name.replace(/\.[^.]+$/, "").replace(/[^\p{L}\p{N}_. -]/gu, "_").slice(0, 96).trim();
+        clipName = `xoink-${stem || "video"}.gif`;
+      }
       signal.throwIfAborted();
       duration = Math.floor(video.duration * 100);
       if (!Number.isFinite(duration) || duration < minClip || !video.videoWidth || !video.videoHeight) {
         throw new Error("Choose a video with a readable duration and picture.");
       }
-      file = selected;
       start = 0;
       end = Math.min(duration, maxClip);
       startSlider.max = (duration - minClip) / 100;
@@ -88,16 +99,19 @@ export function initClipEditor({ waitForVideo, run, showStatus }) {
       showStatus("");
     } catch (error) {
       if (request.signal.aborted) return;
-      video.removeAttribute("src");
-      video.load();
-      URL.revokeObjectURL(previewUrl);
-      previewUrl = undefined;
+      resetPreview();
+      clipName = undefined;
       picker.value = "";
-      showStatus(error.name === "TimeoutError"
+      showStatus(remote ? (["TypeError", "TimeoutError"].includes(error.name)
+        ? "Couldn’t load the video from X. Reopen Convert to GIF to try again."
+        : error.message)
+        : error.name === "TimeoutError"
         ? "The video took too long to open. Choose it again or try another file."
         : "Chrome couldn’t open this video. Try another MP4 or WebM file.", true);
     }
-  });
+  }
+
+  picker.addEventListener("change", () => void chooseVideo(picker.files[0]));
 
   startTime.addEventListener("change", () => changeTime(true, startTime));
   endTime.addEventListener("change", () => changeTime(false, endTime));
@@ -127,13 +141,12 @@ export function initClipEditor({ waitForVideo, run, showStatus }) {
   });
 
   save.addEventListener("click", async () => {
-    if (!file || end - start > maxClip || selection.disabled) return;
+    if (!clipName || end - start > maxClip || selection.disabled) return;
     stopPreview();
-    const stem = file.name.replace(/\.[^.]+$/, "").replace(/[^\p{L}\p{N}_. -]/gu, "_").slice(0, 96).trim();
     picker.disabled = selection.disabled = true;
     video.controls = false;
     try {
-      await run({ file, start, end, name: `xoink-${stem || "video"}.gif` });
+      await run({ video, start, end, name: clipName });
     } finally {
       picker.disabled = selection.disabled = false;
       video.controls = true;
@@ -142,5 +155,10 @@ export function initClipEditor({ waitForVideo, run, showStatus }) {
   });
 
   editor.hidden = false;
-  picker.disabled = false;
+  if (remote) {
+    document.querySelector("#clip-file-picker").hidden = true;
+    void chooseVideo();
+  } else {
+    picker.disabled = false;
+  }
 }

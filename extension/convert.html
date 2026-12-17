@@ -22,8 +22,10 @@
     <div class="convert-body">
       <section id="clip-editor" aria-labelledby="clip-heading" hidden>
         <h2 id="clip-heading">Video to GIF</h2>
-        <label class="clip-file" for="clip-file">Choose a video</label>
-        <input type="file" id="clip-file" accept="video/*,.mp4,.webm,.mov,.m4v" disabled>
+        <div id="clip-file-picker">
+          <label class="clip-file" for="clip-file">Choose a video</label>
+          <input type="file" id="clip-file" accept="video/*,.mp4,.webm,.mov,.m4v" disabled>
+        </div>
         <fieldset id="clip-selection" hidden>
           <legend>Cut clip</legend>
           <video id="clip-video" controls muted playsinline preload="auto" aria-label="Video preview"></video>

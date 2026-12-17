@@ -3,6 +3,7 @@
   const formats = [
     ["image", "Download Image", "This post has no photos."],
     ["mp4", "Download Video", "This post has no video or animation."],
+    ["trim-gif", "Convert to GIF", "This post has no video to convert."],
     ["media-gif", "Download GIF", "This post has no GIF attachment."],
     ["mp3", "Download Audio", "This post has no video audio to extract."],
     ["png", "Download Post"],
@@ -107,6 +108,7 @@
     const available = {
       image: media.some(item => item.kind === "photo" && item.url),
       mp4: media.some(item => item.kind !== "photo"),
+      "trim-gif": media.some(item => item.kind === "video"),
       "media-gif": media.some(item => item.kind === "gif" ||
         /^https:\/\/pbs\.twimg\.com\/media\/[\w-]+\.gif(?:[?#]|$)/i.test(item.url)),
       mp3: media.some(item => item.kind === "video"),
