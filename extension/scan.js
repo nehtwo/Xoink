@@ -40,7 +40,8 @@ export function scanXPage() {
         video?.currentSrc, video?.src,
         ...[...(video?.querySelectorAll("source") ?? [])].map(source => source.src),
       ])].filter(value => value?.startsWith("https://")).slice(0, 8);
-      players.push({ poster, urls });
+      const config = globalThis.xoinkPosts?.playerConfig(video ?? img, poster);
+      players.push({ poster, urls, config });
       if (players.length === 4) break;
     }
     if (!players.length) continue;
@@ -51,6 +52,15 @@ export function scanXPage() {
       label: /^[a-z0-9_]{1,15}$/i.test(author) && author !== "i" ? `@${author}` : "Post",
     });
     if (posts.size >= 8 && (!currentId || posts.has(currentId))) break;
+  }
+
+  const detail = currentId && globalThis.xoinkPosts?.readCurrent(currentId);
+  const detailPlayers = detail?.media.filter(item => item.kind !== "photo")
+    .map(({ url: poster, sources: urls, config }) => ({ poster, urls, config }));
+  if (detailPlayers?.length) {
+    posts.set(currentId, {
+      id: currentId, url: detail.url, label: detail.handle || "Post", players: detailPlayers,
+    });
   }
 
   const resources = [];

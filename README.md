@@ -29,7 +29,7 @@ When updating an unpacked installation, replace the installed files, click **Rel
 
 ## Convert a video to GIF
 
-On X, open the Xoink menu on a video post and choose **Convert to GIF**. This opens the trim editor with the video ready to preview. The toolbar popup also offers **Convert to GIF** beside each video result. X video sources up to 64 MiB are supported, and only the GIF is saved.
+On X, open the Xoink menu on a video post and choose **Convert to GIF**. This opens the trim editor with the video ready to preview. **Download Video** and **Convert to GIF** can use video sources X provides before playback. The toolbar popup also offers **Convert to GIF** beside each video result. X video sources up to 64 MiB are supported, and only the GIF is saved.
 
 Open **Video to GIF** in the Xoink popup and choose a video from your device. Set the start and end with the sliders or enter times in seconds. Use **Preview clip** to check the cut, then click **Download GIF**. You can select up to 20 seconds from a longer video. The export uses **Settings → GIF quality** and runs locally in Chrome.
 
@@ -53,7 +53,7 @@ Open **Settings** in the Xoink popup to switch off **Dithered border** or **Xoin
 
 The extension lists separate attachments in mixed-media posts. **Settings → GIF quality** controls resolution, motion sampling, and the color palette size for GIFs Xoink creates. Whole-post GIFs adapt the palette to each frame and dither colors to smooth gradients. **50%** is the default. At the highest setting, standalone conversions use a longest edge of up to 1080 pixels and sample up to 25 frames per second, subject to source size and clip length. Xoink saves native GIF attachments as supplied. Standalone conversions accept source animations up to 20 seconds and 24 MiB. Use **Save MP4** for the original rendition and larger animations.
 
-Downloads depend on the URLs X makes available. If Xoink can’t find the source, open the original post, start playback, and try again. Supported player streams are unencrypted, on-demand HLS with H.264 video and optional AAC audio in fragmented MP4. Live broadcasts and third-party video cards are outside the supported formats.
+Downloads depend on the URLs X makes available. If Xoink can’t find the source from a link or timeline, open the original post and try again. Supported player streams are unencrypted, on-demand HLS with H.264 video and optional AAC audio in fragmented MP4. Live broadcasts and third-party video cards are outside the supported formats.
 
 ## Implementation and data handling
 

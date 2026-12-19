@@ -1,4 +1,4 @@
-import { filename, findEmbed, isXPage, mediaUrl, mergeMedia, openGifExport, openVideoExport, parsePost, readPageMedia, startDownload, streamUrl } from "./media.js";
+import { filename, findEmbed, isXPage, matchingPosterMedia, mediaUrl, mergeMedia, openGifExport, openVideoExport, parsePost, readPageMedia, startDownload, streamUrl } from "./media.js";
 import { scanXPage } from "./scan.js";
 import { playableVideo } from "./mp4.js";
 
@@ -85,7 +85,7 @@ function renderResults(items, post, controller) {
       try {
         const url = item.format === "gif" ? mediaUrl(item.url) : await playableVideo(item);
         if (!url) {
-          if (!controller.signal.aborted) setStatus("Play the video on X, then try again.", true);
+          if (!controller.signal.aborted) setStatus("X hasn’t provided a usable video source. Open the original post and try again.", true);
           return;
         }
         if (streamUrl(url.href)) await openVideoExport(url.href, post.id, index + 1);
@@ -107,7 +107,7 @@ function renderResults(items, post, controller) {
         try {
           const url = await playableVideo(item);
           if (!url) {
-            if (!controller.signal.aborted) setStatus("Play the video on X, then try again.", true);
+            if (!controller.signal.aborted) setStatus("X hasn’t provided a usable video source. Open the original post and try again.", true);
             return;
           }
           await openGifExport(url.href, post.id, index + 1, { trim });
@@ -127,10 +127,10 @@ function renderResults(items, post, controller) {
 
 const emptyMessages = {
   ready: "There’s no downloadable video or GIF attached to this post.",
-  unavailable: "X didn’t return this post. Check the link or open the post on X and play its media.",
-  network: "Couldn’t reach X’s media lookup. Try again or play the media on X and reopen this extension.",
+  unavailable: "X didn’t return this post. Check the link or open the original post on X.",
+  network: "Couldn’t find a video source. Open the original post on X and try again.",
   busy: "X is limiting media lookups. Wait a moment and try again.",
-  stream: "X returned a streaming playlist for this post. This extension saves direct MP4 and GIF files.",
+  stream: "X hasn’t provided an available video stream for this post.",
 };
 
 async function search(post, snapshotPromise = readTab()) {
@@ -144,6 +144,13 @@ async function search(post, snapshotPromise = readTab()) {
   if (controller.signal.aborted) return;
   const entry = (snapshot ?? tabSnapshot)?.posts.find(candidate => candidate.id === post.id);
   const page = entry ? readPageMedia({ players: entry.players, resources: (snapshot ?? tabSnapshot).resources }) : [];
+  for (const { poster, config } of entry?.players ?? []) {
+    const key = matchingPosterMedia(poster)?.key;
+    if (key && config?.blocked === true) {
+      (embed.excluded ??= new Set()).add(key);
+      embed.items = embed.items.filter(item => item.key !== key);
+    }
+  }
   const items = mergeMedia(embed, page);
   if (items.length === 0) {
     setStatus(emptyMessages[embed.state], embed.state !== "ready");

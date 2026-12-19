@@ -157,6 +157,26 @@ test("reports playlist-only media and unavailable posts separately", () => {
   assert.equal(readEmbed({ id_str: id, mediaDetails: [] }, id).state, "ready");
 });
 
+test("uses a paused player's own configured variants and honors its download restriction", () => {
+  const playlist = videoBase + "/pl/list.m3u8";
+  const player = {
+    poster, urls: [],
+    config: { variants: [
+      { url: "https://video.twimg.com/amplify_video/999/pl/other.m3u8" },
+      { url: "https://example.com/video.mp4" },
+      { url: playlist },
+    ] },
+  };
+  const embed = { state: "network", items: [] };
+  const page = readPageMedia({ players: [player], resources: [] });
+  assert.deepEqual(page.map(item => item.url), [playlist]);
+  assert.equal(pickPlayerMedia(embed, { player, onlyPlayer: true }).item.url, playlist);
+  player.config.blocked = true;
+  const knownEmbed = readEmbed({ id_str: id, video: { variants: [{ url: videoLarge }] } }, id);
+  assert.equal(pickPlayerMedia(knownEmbed, { player, onlyPlayer: true }), null);
+  assert.deepEqual(readPageMedia({ players: [player], resources: [] }), []);
+});
+
 test("player selection matches the clicked poster in a mixed-media post", () => {
   const embed = readEmbed({
     id_str: id,

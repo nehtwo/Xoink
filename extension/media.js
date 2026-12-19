@@ -162,8 +162,14 @@ export function readPageMedia(snapshot) {
   const byKey = new Map();
   for (const player of snapshot?.players ?? []) {
     const match = matchingPosterMedia(player.poster);
+    if (player.config?.blocked === true) continue;
     const variants = player.urls.map(url => ({ url }));
     if (match) {
+      const configVariants = Array.isArray(player.config?.variants) ? player.config.variants.slice(0, 24) : [];
+      for (const variant of configVariants) {
+        const url = mediaUrl(variant?.url) ?? streamUrl(variant?.url);
+        if (url && mediaKey(url) === match.key) variants.push({ url: url.href, bitrate: variant.bitrate });
+      }
       if (match.direct) variants.push({ url: match.direct });
       for (const name of snapshot.resources ?? []) {
         const resource = mediaUrl(name) ?? streamUrl(name);

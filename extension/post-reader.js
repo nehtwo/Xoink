@@ -31,6 +31,22 @@ globalThis.xoinkPosts ??= (() => {
     return [...node.childNodes].map(plainText).join("");
   }
 
+  function playerConfig(node, poster) {
+    if (!/^https:\/\/pbs\.twimg\.com\/(?:ext_tw_video|amplify_video)_thumb\/\d+\//.test(poster)) return null;
+    let config;
+    const receive = event => {
+      if (typeof event.detail !== "string" || event.detail.length > 32_768) return;
+      try { config = JSON.parse(event.detail); } catch { /* Ignore invalid page data. */ }
+    };
+    node.addEventListener("xoink:player-config", receive);
+    try {
+      node.dispatchEvent(new CustomEvent("xoink:read-player-config", { detail: poster, bubbles: true }));
+    } finally {
+      node.removeEventListener("xoink:player-config", receive);
+    }
+    return config;
+  }
+
   function owningPost(scope, article) {
     const elements = selector => [...scope.querySelectorAll(selector)].filter(node => belongs(node, scope, article));
     const nameBox = elements(authorSelector)[0];
@@ -70,7 +86,11 @@ globalThis.xoinkPosts ??= (() => {
         : previous?.sources ?? [];
       const gif = /\/tweet_video_thumb\//.test(source) || Boolean(element.closest('[data-testid="tweetGif"]')) ||
         sources.some(url => url.startsWith("https://video.twimg.com/tweet_video/"));
-      media.set(key, { url: source, kind: gif ? "gif" : video ? "video" : "photo", sources });
+      const currentConfig = video && !gif && !previous?.config?.blocked ? playerConfig(element, source) : null;
+      media.set(key, {
+        url: source, kind: gif ? "gif" : video ? "video" : "photo", sources,
+        config: currentConfig?.blocked === true || currentConfig?.variants?.length ? currentConfig : previous?.config,
+      });
       if (media.size === 4) break;
     }
     if (![...media.values()].some(item => item.kind !== "photo") && media.size < 4) {
@@ -157,5 +177,5 @@ globalThis.xoinkPosts ??= (() => {
     return { ...first, url: location.href };
   }
 
-  return { postSelector, authorSelector, textSelector, motionSelector, replySelector, capturePost, readCurrent };
+  return { postSelector, authorSelector, textSelector, motionSelector, replySelector, playerConfig, capturePost, readCurrent };
 })();

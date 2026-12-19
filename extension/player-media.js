@@ -2,6 +2,7 @@ import { matchingPosterMedia, readPageMedia } from "./media.js";
 
 export function pickPlayerMedia(embed, hit) {
   const { player, resources = [], onlyPlayer } = hit;
+  if (player.config?.blocked === true) return null;
   const [direct] = readPageMedia({
     players: [player],
     resources,

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Xoink",
-  "version": "1.9.4",
+  "version": "1.9.5",
   "minimum_chrome_version": "120",
   "description": "Download X post media, extract MP3 audio, and export whole posts as PNG or GIF.",
   "permissions": ["activeTab", "scripting", "downloads", "clipboardWrite", "storage"],
@@ -15,6 +15,15 @@
     "type": "module"
   },
   "content_scripts": [
+    {
+      "matches": [
+        "https://x.com/*", "https://www.x.com/*", "https://mobile.x.com/*",
+        "https://twitter.com/*", "https://www.twitter.com/*", "https://mobile.twitter.com/*"
+      ],
+      "js": ["player-config.js"],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
     {
       "matches": [
         "https://x.com/*", "https://www.x.com/*", "https://mobile.x.com/*",

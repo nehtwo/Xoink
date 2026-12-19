@@ -153,9 +153,10 @@ async function resolvePostClips(snapshot, post, prefix, knownEmbed, kind) {
   const embed = knownEmbed ?? (requested ? await findEmbed(requested.id) : { state: "unavailable", items: [] });
   return Promise.all(entries.map(async ({ index, order }) => {
     const raw = snapshot.media[index] ?? {};
+    if (raw.config?.blocked === true) throw new Error("This video is unavailable for export.");
     const sources = (Array.isArray(raw.sources) ? raw.sources : []).slice(0, 4);
     const match = pickPlayerMedia(embed, {
-      player: { poster: post.media[index].url, urls: sources },
+      player: { poster: post.media[index].url, urls: sources, config: raw.config },
       resources: (Array.isArray(snapshot.resources) ? snapshot.resources : []).slice(0, 128),
       onlyPlayer: indexes.length === 1,
     })?.item;
@@ -164,7 +165,7 @@ async function resolvePostClips(snapshot, post, prefix, knownEmbed, kind) {
     if (url && kind === "gif" && item.format === "gif") return [`${prefix}:${index}`, url.href];
     const playable = await playableVideo(item);
     if (!playable) {
-      throw new Error("X didn’t expose a usable video source. Play the video on X, then try again.");
+      throw new Error("X didn’t expose a usable video source. Open the original post on X and try again.");
     }
     return [`${prefix}:${index}`, playable.href];
   }));
