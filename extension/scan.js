@@ -57,7 +57,7 @@ export function scanXPage() {
   const entries = performance.getEntriesByType("resource");
   for (let index = entries.length - 1; index >= 0 && resources.length < 128; index--) {
     const { name } = entries[index];
-    if (name.startsWith("https://video.twimg.com/") && /\.mp4(?:\?|$)/i.test(name)) resources.push(name);
+    if (name.startsWith("https://video.twimg.com/") && /\.(?:mp4|m3u8)(?:\?|$)/i.test(name)) resources.push(name);
   }
   const nearby = [...posts.values()].filter(post => post.id !== currentId).slice(0, 7);
   return { posts: posts.has(currentId) ? [posts.get(currentId), ...nearby] : nearby, resources };

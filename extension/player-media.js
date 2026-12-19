@@ -9,7 +9,11 @@ export function pickPlayerMedia(embed, hit) {
   const posterKey = matchingPosterMedia(player.poster)?.key;
   if (embed.excluded?.has(posterKey) || embed.excluded?.has(direct?.key)) return null;
   const index = embed.items.findIndex(item => item.key === (posterKey ?? direct?.key));
-  if (index !== -1) return { item: embed.items[index], index: index + 1 };
+  if (index !== -1) {
+    const item = embed.items[index];
+    const playlist = direct?.key === item.key && (direct.playlist || (direct.format === "m3u8" && direct.url));
+    return { item: item.playlist || !playlist ? item : { ...item, playlist }, index: index + 1 };
+  }
   if (!posterKey && onlyPlayer && embed.state === "ready" && !embed.excluded?.size && embed.items.length === 1) {
     return { item: embed.items[0], index: 1 };
   }

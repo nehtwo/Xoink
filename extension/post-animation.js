@@ -1,5 +1,5 @@
 import { GifEncoder } from "./gif.js";
-import { mediaUrl, readBytes } from "./media.js";
+import { mediaUrl, readBytes, streamUrl } from "./media.js";
 import { createPostCanvas } from "./post-image.js";
 import { gifExportQuality } from "./copy-options.js";
 
@@ -11,7 +11,8 @@ function clearVideo(video) {
 }
 
 async function prepareVideo(rawUrl, signal, waitForVideo, loadMp4) {
-  const url = mediaUrl(rawUrl);
+  const playlist = streamUrl(rawUrl);
+  const url = mediaUrl(rawUrl) ?? playlist;
   if (!url || url.origin !== "https://video.twimg.com") throw new Error("This video source is unavailable.");
   const video = document.createElement("video");
   video.crossOrigin = "anonymous";
@@ -26,6 +27,9 @@ async function prepareVideo(rawUrl, signal, waitForVideo, loadMp4) {
   try {
     if (loadMp4) {
       await loadBlob(await loadMp4(url.href));
+    } else if (playlist) {
+      const { streamMp4 } = await import("./stream-mp4.js");
+      await loadBlob(await streamMp4(url.href, 64 * 1024 * 1024, signal));
     } else {
       try {
         const remoteSignal = AbortSignal.any([signal, AbortSignal.timeout(12000)]);

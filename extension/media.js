@@ -47,15 +47,32 @@ export function mediaUrl(raw) {
   return null;
 }
 
+export function streamUrl(raw) {
+  const url = trustedUrl(raw, MEDIA_ORIGINS);
+  if (url?.origin !== VIDEO_ORIGIN ||
+      !/^\/(?:ext_tw_video|amplify_video)\/\d+\/[\w./-]+\.m3u8$/i.test(url.pathname)) return null;
+  url.hash = "";
+  return url;
+}
+
 function posterUrl(raw) {
   const url = trustedUrl(raw, IMAGE_ORIGINS);
   return url && /^\/(?:tweet_video_thumb|ext_tw_video_thumb|amplify_video_thumb|media)\//.test(url.pathname)
     ? url : null;
 }
 
-function mediaKey(url) {
+export function mediaKey(url) {
   return url.pathname.match(/^\/(ext_tw_video|amplify_video)\/(\d+)\//)?.slice(1).join("/")
     ?? url.pathname;
+}
+
+function bestPlaylist(variants) {
+  let best;
+  for (const variant of variants ?? []) {
+    const url = streamUrl(variant?.url ?? variant?.src);
+    if (url && (!best || url.pathname.split("/").length < best.pathname.split("/").length)) best = url;
+  }
+  return best;
 }
 
 export function matchingPosterMedia(raw) {
@@ -90,8 +107,8 @@ function bestVariant(variants) {
   return best;
 }
 
-function makeItem(url, gif, poster, source) {
-  const format = url.pathname.toLowerCase().endsWith(".mp4") ? "mp4" : "gif";
+function makeItem(url, gif, poster, source, playlist) {
+  const format = url.pathname.toLowerCase().split(".").at(-1);
   const dimensions = url.pathname.match(/\/(\d{2,5})x(\d{2,5})\//);
   return {
     url: url.href,
@@ -101,6 +118,7 @@ function makeItem(url, gif, poster, source) {
     format,
     poster: posterUrl(poster)?.href ?? "",
     height: dimensions ? Number(dimensions[2]) : 0,
+    ...(playlist && format === "mp4" ? { playlist: playlist.href } : {}),
   };
 }
 
@@ -118,18 +136,18 @@ export function readEmbed(data, id) {
       if (!entry || entry.type === "photo") continue;
       const variants = entry.video_info?.variants ?? entry.variants;
       const best = bestVariant(variants);
+      const playlist = bestPlaylist(Array.isArray(variants) ? variants.slice(0, 32) : []);
       const poster = entry.media_url_https ?? entry.poster;
       if (entry.allow_download === false || entry.allowDownload === false) {
-        const key = best ? mediaKey(best) : matchingPosterMedia(poster)?.key;
+        const key = best || playlist ? mediaKey(best ?? playlist) : matchingPosterMedia(poster)?.key;
         if (key) excluded.add(key);
         continue;
       }
       if (!best) {
-        streamOnly ||= Array.isArray(variants) && variants.some(variant =>
-          /\.m3u8(?:\?|$)/i.test(variant?.url ?? variant?.src ?? ""));
-        continue;
+        streamOnly ||= Boolean(playlist);
+        if (!playlist) continue;
       }
-      const item = makeItem(best, entry.type === "animated_gif", poster, "embed");
+      const item = makeItem(best ?? playlist, entry.type === "animated_gif", poster, "embed", playlist);
       if (!byKey.has(item.key)) byKey.set(item.key, item);
     }
   }
@@ -147,14 +165,15 @@ export function readPageMedia(snapshot) {
     const variants = player.urls.map(url => ({ url }));
     if (match) {
       if (match.direct) variants.push({ url: match.direct });
-      for (const name of snapshot.resources) {
-        const resource = mediaUrl(name);
+      for (const name of snapshot.resources ?? []) {
+        const resource = mediaUrl(name) ?? streamUrl(name);
         if (resource && mediaKey(resource) === match.key) variants.push({ url: resource.href });
       }
     }
     const best = bestVariant(variants);
-    if (best) {
-      const item = makeItem(best, Boolean(match?.direct), player.poster, "player");
+    const playlist = bestPlaylist(variants);
+    if (best || playlist) {
+      const item = makeItem(best ?? playlist, Boolean(match?.direct), player.poster, "player", playlist);
       byKey.set(item.key, item);
     }
   }
@@ -165,7 +184,9 @@ export function mergeMedia({ items: embed, excluded }, page) {
   const fromPage = new Map(page.filter(item => !excluded?.has(item.key)).map(item => [item.key, item]));
   const preferred = [];
   for (const item of embed) {
-    preferred.push({ ...item, poster: item.poster || fromPage.get(item.key)?.poster || "" });
+    const matching = fromPage.get(item.key);
+    const playlist = item.playlist || matching?.playlist || (matching?.format === "m3u8" ? matching.url : "");
+    preferred.push({ ...item, poster: item.poster || matching?.poster || "", ...(playlist && { playlist }) });
     fromPage.delete(item.key);
   }
   return [...preferred, ...fromPage.values()];
@@ -240,6 +261,13 @@ export function startDownload(url, name) {
 export function openGifExport(source, id, index, { trim = false } = {}) {
   const url = new URL(chrome.runtime.getURL("convert.html"));
   if (trim) url.searchParams.set("trim", "");
+  url.hash = new URLSearchParams({ source, id: id ?? "", index: String(index) }).toString();
+  return chrome.tabs.create({ url: url.href });
+}
+
+export function openVideoExport(source, id, index) {
+  const url = new URL(chrome.runtime.getURL("convert.html"));
+  url.searchParams.set("video", "");
   url.hash = new URLSearchParams({ source, id: id ?? "", index: String(index) }).toString();
   return chrome.tabs.create({ url: url.href });
 }

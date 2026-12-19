@@ -1,4 +1,4 @@
-import { filename, mediaUrl, readBytes, startDownload } from "./media.js";
+import { filename, mediaUrl, readBytes, startDownload, streamUrl } from "./media.js";
 import { GifEncoder } from "./gif.js";
 import { preparePostTrim, renderPostGif } from "./post-animation.js";
 import { getCopyOptions, gifExportQuality } from "./copy-options.js";
@@ -11,9 +11,10 @@ const retry = document.querySelector("#retry");
 const downloads = document.querySelector("#downloads");
 const params = new URLSearchParams(location.hash.slice(1));
 const trimMode = new URLSearchParams(location.search).has("trim");
+const videoMode = !trimMode && new URLSearchParams(location.search).has("video");
 if (!trimMode && location.hash) history.replaceState(null, "", location.pathname);
 const exportState = document.querySelector("#export-state");
-const source = mediaUrl(params.get("source"));
+const source = mediaUrl(params.get("source")) ?? streamUrl(params.get("source"));
 const postKey = params.get("postJob") ?? "";
 const audioKey = params.get("audioJob") ?? "";
 
@@ -31,23 +32,25 @@ const postJob = !trimMode && postKey ? await takeJob(postKey) : null;
 const audioJob = !trimMode && audioKey ? await takeJob(audioKey) : null;
 const audioFinished = new Set();
 const audioSilent = new Set();
-if (audioJob) {
-  document.title = "Save MP3 · Xoink";
-  document.querySelector("#export-title").textContent = "MP3 EXPORT";
-  document.querySelector("#export-legend").textContent = "Save as MP3";
-  document.querySelector(".masthead .visually-hidden").textContent = "Xoink MP3 export";
-  progress.setAttribute("aria-label", "MP3 conversion progress");
+if (audioJob || videoMode) {
+  const format = audioJob ? "MP3" : "MP4";
+  document.title = `Save ${format} · Xoink`;
+  document.querySelector("#export-title").textContent = `${format} EXPORT`;
+  document.querySelector("#export-legend").textContent = `Save as ${format}`;
+  document.querySelector(".masthead .visually-hidden").textContent = `Xoink ${format} export`;
+  progress.setAttribute("aria-label", `${format} conversion progress`);
 }
 let outputName;
 try {
   const postId = params.get("id");
   const index = Number(params.get("index"));
-  outputName = postId === "" ? "x-gif.gif" : filename(postId, index, "gif", "gif");
+  const format = videoMode ? "mp4" : "gif";
+  outputName = postId === "" ? `x-video.${format}` : filename(postId, index, videoMode ? "video" : "gif", format);
 } catch {
   // A direct visit to this page has no export job.
 }
 if (postJob) outputName = /^[1-9][0-9]{0,19}$/.test(postJob.id) ? `x-post-${postJob.id}.gif` : "x-post.gif";
-const validSource = source?.origin === "https://video.twimg.com" && source.pathname.endsWith(".mp4") && outputName;
+const validSource = source?.origin === "https://video.twimg.com" && outputName;
 const postTrim = postJob?.trim && postJob.clips.length > 0;
 let postTrimVideos;
 let task;
@@ -142,6 +145,10 @@ function waitForDownload(id) {
 }
 
 async function fetchMp4(url, signal, limit, sizeMessage) {
+  if (streamUrl(url)) {
+    const { streamMp4 } = await import("./stream-mp4.js");
+    return streamMp4(url, limit, signal, sizeMessage);
+  }
   const response = await fetch(url, {
     credentials: "omit",
     redirect: "error",
@@ -235,6 +242,16 @@ async function run(clip) {
   try {
     if (audioJob) {
       await exportAudio(signal);
+      downloads.hidden = false;
+      return;
+    }
+    if (videoMode) {
+      status.textContent = "Preparing video from X…";
+      const mp4 = await fetchMp4(source.href, signal, 128 * 1024 * 1024, "MP4 export supports streamed videos up to 128 MiB.");
+      signal.throwIfAborted();
+      status.textContent = "Saving MP4…";
+      await saveBlob(mp4, outputName);
+      status.textContent = "MP4 downloaded.";
       downloads.hidden = false;
       return;
     }

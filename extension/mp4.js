@@ -1,3 +1,5 @@
+import { mediaUrl, streamUrl } from "./media.js";
+
 const HEADER_WINDOW = 64 * 1024;
 const MAX_METADATA = 1024 * 1024;
 
@@ -136,4 +138,13 @@ export async function verifyDirectMp4(url) {
   } catch {
     return false;
   }
+}
+
+export async function playableVideo(item) {
+  const direct = mediaUrl(item?.url);
+  const playlist = streamUrl(item?.url) ?? streamUrl(item?.playlist);
+  if (direct?.origin === "https://video.twimg.com" && (item.source !== "player" || await verifyDirectMp4(direct.href))) {
+    return direct;
+  }
+  return playlist;
 }

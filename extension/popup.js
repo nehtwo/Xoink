@@ -1,6 +1,6 @@
-import { filename, findEmbed, isXPage, mediaUrl, mergeMedia, openGifExport, parsePost, readPageMedia, startDownload } from "./media.js";
+import { filename, findEmbed, isXPage, mediaUrl, mergeMedia, openGifExport, openVideoExport, parsePost, readPageMedia, startDownload, streamUrl } from "./media.js";
 import { scanXPage } from "./scan.js";
-import { verifyDirectMp4 } from "./mp4.js";
+import { playableVideo } from "./mp4.js";
 
 const lookup = document.querySelector("#lookup");
 const input = document.querySelector("#post-url");
@@ -73,23 +73,24 @@ function renderResults(items, post, controller) {
     const label = item.kind === "gif" ? "Animated GIF" : "Video";
     title.textContent = items.length > 1 ? `${label} ${index + 1}` : label;
     const format = document.createElement("small");
-    format.textContent = [item.height ? `${item.height}p` : "", item.format.toUpperCase()].filter(Boolean).join(" · ");
+    const fileFormat = item.format === "gif" ? "gif" : "mp4";
+    format.textContent = [item.height ? `${item.height}p` : "", fileFormat.toUpperCase()].filter(Boolean).join(" · ");
     details.append(title, format);
     const actions = document.createElement("div");
     actions.className = "media-actions";
-    const save = makeButton(`Save ${item.format.toUpperCase()}`, "primary");
-    save.setAttribute("aria-label", `Save ${title.textContent} as ${item.format.toUpperCase()}`);
+    const save = makeButton(`Save ${fileFormat.toUpperCase()}`, "primary");
+    save.setAttribute("aria-label", `Save ${title.textContent} as ${fileFormat.toUpperCase()}`);
     save.addEventListener("click", async () => {
       save.disabled = true;
       try {
-        const url = mediaUrl(item.url);
-        if (!url) throw new Error("Invalid media URL");
-        if (item.source === "player" && item.format === "mp4" && !await verifyDirectMp4(url.href)) {
-          if (!controller.signal.aborted) setStatus("X only exposed an incomplete or unsupported player file.", true);
+        const url = item.format === "gif" ? mediaUrl(item.url) : await playableVideo(item);
+        if (!url) {
+          if (!controller.signal.aborted) setStatus("Play the video on X, then try again.", true);
           return;
         }
-        await startDownload(url.href, filename(post.id, index + 1, item.kind, item.format));
-        if (!controller.signal.aborted) setStatus("Download sent to Chrome.");
+        if (streamUrl(url.href)) await openVideoExport(url.href, post.id, index + 1);
+        else await startDownload(url.href, filename(post.id, index + 1, item.kind, fileFormat));
+        if (!controller.signal.aborted) setStatus(streamUrl(url.href) ? "MP4 export opened." : "Download sent to Chrome.");
       } catch {
         if (!controller.signal.aborted) setStatus("Chrome could not start the download. Try again.", true);
       } finally {
@@ -97,18 +98,19 @@ function renderResults(items, post, controller) {
       }
     });
     actions.append(save);
-    if (item.format === "mp4") {
+    if (item.format !== "gif") {
       const trim = item.kind === "video";
       const convert = makeButton(trim ? "Convert to GIF" : "Save GIF", "secondary");
       convert.setAttribute("aria-label", `Convert ${title.textContent} to a GIF file`);
       convert.addEventListener("click", async () => {
         convert.disabled = true;
         try {
-          if (trim && item.source === "player" && !await verifyDirectMp4(item.url)) {
-            if (!controller.signal.aborted) setStatus("X only exposed an incomplete or unsupported player file.", true);
+          const url = await playableVideo(item);
+          if (!url) {
+            if (!controller.signal.aborted) setStatus("Play the video on X, then try again.", true);
             return;
           }
-          await openGifExport(item.url, post.id, index + 1, { trim });
+          await openGifExport(url.href, post.id, index + 1, { trim });
         } catch {
           if (!controller.signal.aborted) setStatus("Chrome could not open the GIF converter.", true);
         } finally {

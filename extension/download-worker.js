@@ -1,6 +1,6 @@
-import { filename, findEmbed, isXPage, lookupEmbed, mediaUrl, openGifExport, parsePost, readEmbed, startDownload } from "./media.js";
+import { filename, findEmbed, isXPage, lookupEmbed, mediaUrl, openGifExport, openVideoExport, parsePost, readEmbed, startDownload, streamUrl } from "./media.js";
 import { pickPlayerMedia } from "./player-media.js";
-import { verifyDirectMp4 } from "./mp4.js";
+import { playableVideo } from "./mp4.js";
 import { getCopyOptions } from "./copy-options.js";
 import { postImageUrl, preparePost, readPublicPost } from "./post-data.js";
 import { renderPostPng } from "./post-image.js";
@@ -107,7 +107,16 @@ async function downloadFromPostMenu(snapshot, format) {
     await openConverterJob("audio", { urls, name });
     return { status: "MP3 export opened." };
   }
-  for (const [index, url] of urls.entries()) await startDownload(url, `${name}-media-${index + 1}.mp4`);
+  let preparing = false;
+  for (const [index, url] of urls.entries()) {
+    if (streamUrl(url)) {
+      await openVideoExport(url, id, index + 1);
+      preparing = true;
+    } else {
+      await startDownload(url, `${name}-media-${index + 1}.mp4`);
+    }
+  }
+  if (preparing) return { status: "MP4 export opened." };
   return { status: urls.length === 1 ? "MP4 sent to Chrome downloads." : `${urls.length} MP4 files sent to Chrome downloads.` };
 }
 
@@ -147,15 +156,17 @@ async function resolvePostClips(snapshot, post, prefix, knownEmbed, kind) {
     const sources = (Array.isArray(raw.sources) ? raw.sources : []).slice(0, 4);
     const match = pickPlayerMedia(embed, {
       player: { poster: post.media[index].url, urls: sources },
+      resources: (Array.isArray(snapshot.resources) ? snapshot.resources : []).slice(0, 128),
       onlyPlayer: indexes.length === 1,
     })?.item;
     const item = match ?? (embed.items.length === indexes.length && !embed.excluded?.size ? embed.items[order] : null);
     const url = mediaUrl(item?.url);
     if (url && kind === "gif" && item.format === "gif") return [`${prefix}:${index}`, url.href];
-    if (!url || item.format !== "mp4" || (item.source === "player" && !await verifyDirectMp4(url.href))) {
-      throw new Error("A video has no downloadable MP4 preview. Try opening the original post on X.");
+    const playable = await playableVideo(item);
+    if (!playable) {
+      throw new Error("X didn’t expose a usable video source. Play the video on X, then try again.");
     }
-    return [`${prefix}:${index}`, url.href];
+    return [`${prefix}:${index}`, playable.href];
   }));
 }
 

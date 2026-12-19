@@ -1,20 +1,29 @@
-import { mediaUrl, readBytes } from "./media.js";
+import { mediaUrl, readBytes, streamUrl } from "./media.js";
 
 const SAMPLE_RATE = 44100;
 const BLOCK = 1152;
 
 export async function extractMp3(source, signal, onProgress) {
-  const url = mediaUrl(source);
+  const playlist = streamUrl(source);
+  const url = mediaUrl(source) ?? playlist;
   if (!url || url.origin !== "https://video.twimg.com") throw new Error("This MP4 source is unavailable.");
-  const response = await fetch(url.href, { credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", signal });
-  if (!response.ok) throw new Error("X couldn’t provide the video for audio extraction.");
-  const chunks = await readBytes(response, 96 * 1024 * 1024, "MP3 export supports source files up to 96 MiB.");
+  const limit = 96 * 1024 * 1024;
+  const sizeError = "MP3 export supports source files up to 96 MiB.";
+  let blob;
+  if (playlist) {
+    const { streamMp4 } = await import("./stream-mp4.js");
+    blob = await streamMp4(url.href, limit, signal, sizeError);
+  } else {
+    const response = await fetch(url.href, { credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", signal });
+    if (!response.ok) throw new Error("X couldn’t provide the video for audio extraction.");
+    blob = new Blob(await readBytes(response, limit, sizeError), { type: "video/mp4" });
+  }
   signal.throwIfAborted();
 
   const decoder = new OfflineAudioContext(1, 1, SAMPLE_RATE);
   let audio;
   try {
-    audio = await decoder.decodeAudioData(await new Blob(chunks, { type: "video/mp4" }).arrayBuffer());
+    audio = await decoder.decodeAudioData(await blob.arrayBuffer());
   } catch {
     signal.throwIfAborted();
     return null;

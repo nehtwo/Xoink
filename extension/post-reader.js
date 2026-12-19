@@ -119,7 +119,15 @@ globalThis.xoinkPosts ??= (() => {
     const quoted = [...article.querySelectorAll(quoteSelector)].find(node =>
       node.parentElement?.closest(postSelector) === article && node.querySelector(authorSelector));
     const quote = quoted ? owningPost(quoted, article) : null;
-    return { ...post, mode, background, quote: quote ? { ...quote, mode, background } : null };
+    const resources = [];
+    if ([...(post.media ?? []), ...(quote?.media ?? [])].some(item => item.kind !== "photo")) {
+      const entries = performance.getEntriesByType("resource");
+      for (let index = entries.length - 1; index >= 0 && resources.length < 128; index--) {
+        const { name } = entries[index];
+        if (name.startsWith("https://video.twimg.com/") && /\.(?:mp4|m3u8)(?:\?|$)/i.test(name)) resources.push(name);
+      }
+    }
+    return { ...post, mode, background, resources, quote: quote ? { ...quote, mode, background, resources } : null };
   }
 
   function postId(url) {

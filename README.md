@@ -47,13 +47,13 @@ Open **Settings** in the Xoink popup to switch off **Dithered border** or **Xoin
 
 ## Media in the toolbar popup
 
-- **Save MP4** downloads the highest-bitrate direct MP4 exposed by X’s public embed lookup. The player on the current page can supply an MP4 when the lookup is unavailable.
+- **Save MP4** downloads an available MP4 from X. When the player loads a compatible on-demand stream, Xoink can package its video and audio into an MP4 in Chrome.
 - **Save GIF** downloads a native GIF when X serves one. For animated GIFs delivered as MP4, it converts the animation locally in a separate tab. Leave that tab open until the download finishes.
 - **Downloads** in the footer opens the browser’s download manager, where you can check progress and find saved files.
 
 The extension lists separate attachments in mixed-media posts. **Settings → GIF quality** controls resolution, motion sampling, and the color palette size for GIFs Xoink creates. Whole-post GIFs adapt the palette to each frame and dither colors to smooth gradients. **50%** is the default. At the highest setting, standalone conversions use a longest edge of up to 1080 pixels and sample up to 25 frames per second, subject to source size and clip length. Xoink saves native GIF attachments as supplied. Standalone conversions accept source animations up to 20 seconds and 24 MiB. Use **Save MP4** for the original rendition and larger animations.
 
-Downloads depend on the URLs X makes available. For a post with a player but no result, play the media and reopen the extension. Playlist-only HLS, live broadcasts, and third-party video cards are outside this release’s supported formats.
+Downloads depend on the URLs X makes available. If Xoink can’t find the source, open the original post, start playback, and try again. Supported player streams are unencrypted, on-demand HLS with H.264 video and optional AAC audio in fragmented MP4. Live broadcasts and third-party video cards are outside the supported formats.
 
 ## Implementation and data handling
 
@@ -65,7 +65,7 @@ Downloads depend on the URLs X makes available. For a post with a player but no 
 | `storage` | Remember the border and watermark switches on this device. |
 | X and Twitter pages | Place the Xoink button on visible posts and read the post you select. |
 | `cdn.syndication.twimg.com` | Look up a selected public post ID on X’s embed service without credentials. |
-| `video.twimg.com` | Fetch an MP4 for local GIF or MP3 conversion without credentials. |
+| `video.twimg.com` | Fetch X-hosted MP4s or player streams for local export without credentials. |
 | `pbs.twimg.com` | Load X-hosted avatars and media previews when building a copied post image. |
 
 Post previews can load from `pbs.twimg.com`. Chrome makes media downloads directly from X’s CDN. Conversion uses Chrome’s decoders and bundled GIF and MP3 encoders. An event-driven service worker renders post images locally. Xoink stores appearance preferences locally. Chrome keeps its normal download history.
@@ -73,6 +73,8 @@ Post previews can load from `pbs.twimg.com`. Chrome makes media downloads direct
 Cross-origin requests for lookup and conversion reject redirects. Media URLs are checked against exact HTTPS origins and file paths. The extension uses bounded metadata reads, conversion limits, request timeouts, and a Content Security Policy. Starting a new lookup cancels the previous one. Converters have a **Cancel** button.
 
 MP3 export uses LAME through the unmodified `@breezystack/lamejs` 1.2.7 module in `extension/vendor`. It loads only during MP3 conversion. [LAME project](https://lame.sourceforge.io/) · [Corresponding source](https://github.com/gideonstele/lamejs/tree/1fb0ef5fa177413107e2e107d054a9b994e3f79c) · [Upstream notice](extension/vendor/lamejs-notice.txt) · [LGPL 3.0](extension/vendor/LGPL-3.0.txt) · [GPL 3.0](extension/vendor/GPL-3.0.txt)
+
+Player-stream export uses a bundled subset of Mediabunny 1.66.8 to package video and audio locally without re-encoding. It loads when Xoink uses an HLS source. [Corresponding source](https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz) · [MPL 2.0](extension/vendor/mediabunny-MPL-2.0.txt)
 
 ## Maintenance
 

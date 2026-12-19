@@ -149,7 +149,10 @@ test("uses only player-associated resource timing URLs on the current page", () 
 });
 
 test("reports playlist-only media and unavailable posts separately", () => {
-  assert.equal(readEmbed({ id_str: id, video: { variants: [{ src: videoBase + "/pl/list.m3u8" }] } }, id).state, "stream");
+  const playlist = videoBase + "/pl/list.m3u8";
+  const embed = readEmbed({ id_str: id, video: { variants: [{ src: playlist }] } }, id);
+  assert.equal(embed.state, "stream");
+  assert.equal(embed.items[0].url, playlist);
   assert.equal(readEmbed({}, id).state, "unavailable");
   assert.equal(readEmbed({ id_str: id, mediaDetails: [] }, id).state, "ready");
 });
